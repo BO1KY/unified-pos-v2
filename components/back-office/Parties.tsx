@@ -51,7 +51,9 @@ function discountText(c: Customer): string {
   return c.discountKind === "PERCENT" ? `${c.discountValue / 100}% off` : `${money(c.discountValue)} off each item`;
 }
 
-export function Parties() {
+type PartyView = "customers" | "suppliers" | "inquiries";
+
+export function Parties({ view = "customers" }: { view?: PartyView }) {
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -142,7 +144,7 @@ export function Parties() {
       {error && <p role="alert" className="rounded bg-danger/10 p-3 text-sm text-danger">{error}</p>}
       {message && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">{message}</p>}
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      {view === "customers" && (
         <Card title="Customers (accounts & credit)">
           <form
             onSubmit={(e) => {
@@ -198,7 +200,9 @@ export function Parties() {
             <button className={`${btn} sm:col-span-2`}>Add customer</button>
           </form>
         </Card>
+      )}
 
+      {view === "suppliers" && (
         <Card title="Suppliers">
           <label className="mb-3 flex items-center gap-2 text-xs text-muted">
             <input
@@ -234,19 +238,21 @@ export function Parties() {
             <button className={btn}>Add supplier</button>
           </form>
         </Card>
-      </div>
+      )}
 
-      <Card title="Website enquiries">
-        <Table
-          head={["When", "Name", "Email", "Message"]}
-          rows={inquiries.map((i) => [
-            new Date(i.createdAt).toLocaleString(),
-            i.name,
-            i.email,
-            <span key="msg" className="whitespace-pre-wrap">{i.message}</span>,
-          ])}
-        />
-      </Card>
+      {view === "inquiries" && (
+        <Card title="Website enquiries">
+          <Table
+            head={["When", "Name", "Email", "Message"]}
+            rows={inquiries.map((i) => [
+              new Date(i.createdAt).toLocaleString(),
+              i.name,
+              i.email,
+              <span key="msg" className="whitespace-pre-wrap">{i.message}</span>,
+            ])}
+          />
+        </Card>
+      )}
 
       {editingCustomer && (
         <CustomerEditModal

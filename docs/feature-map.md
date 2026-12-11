@@ -69,9 +69,9 @@ phase named. **Later** = not in this round, listed in *Not in this round*.
 
 | Feature | Seen in | Status |
 | --- | --- | --- |
-| Employees: departments, job titles, start date, status | Odoo hr | Built (HR, Employees; a login can be linked) |
-| Attendance: check in, check out, hours worked | Odoo hr_attendance | Built (HR, Attendance) |
-| Leave types, balances, requests, approve and refuse | Odoo hr_holidays | Built (HR, Leave; refusals need a reason) |
+| Employees: departments, job titles, start date, status | Odoo hr | Built (Staff → Staff directory; a login can be linked) |
+| Attendance: check in, check out, hours worked | Odoo hr_attendance | Built (Staff → Attendance) |
+| Leave types, balances, requests, approve and refuse | Odoo hr_holidays | Built (Staff → Leave requests; refusals need a reason) |
 | Payroll | Odoo hr | Out of scope (depends on local tax rules) |
 | Expense claims by employees | Odoo hr_expense | Later (shop expenses are Built) |
 

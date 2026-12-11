@@ -17,8 +17,9 @@ type Category = { id: string; name: string };
 type Supplier = { id: string; name: string };
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
 type Business = { defaultTaxRate: number | string };
+type View = "products" | "adjustments";
 
-export function Inventory({ role }: { role: Role }) {
+export function Inventory({ role, view = "products" }: { role: Role; view?: View }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -31,6 +32,7 @@ export function Inventory({ role }: { role: Role }) {
   const { error, message, run } = useAction();
   const fileRef = useRef<HTMLInputElement>(null);
   const canCost = role !== "CASHIER";
+  const canManage = role !== "CASHIER";
 
   async function load() {
     const [p, c, s, b] = await Promise.all([
@@ -135,21 +137,87 @@ export function Inventory({ role }: { role: Role }) {
     });
   }
 
+  const feedback = (
+    <>
+      {error && <p role="alert" className="rounded bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+      {message && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+    </>
+  );
+
+  if (view === "adjustments") {
+    if (!canManage) {
+      return (
+        <Card title="Stock adjustments">
+          <p className="text-sm text-muted">Your role can view products but cannot change stock.</p>
+        </Card>
+      );
+    }
+    return (
+      <div className="space-y-6">
+        {feedback}
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card title="Receive stock / adjust">
+            <form onSubmit={adjustStock} className="grid gap-3 text-sm">
+              <select name="productId" required className={input} aria-label="Product">
+                {products.map((p) => <option key={p.id} value={p.id}>{p.name} (on hand {p.stock ?? 0})</option>)}
+              </select>
+              <select name="movementType" className={input} defaultValue="PURCHASE_RECEIPT" aria-label="Movement type">
+                <option value="PURCHASE_RECEIPT">Receive from supplier</option>
+                <option value="ADJUSTMENT">Stock count adjustment (+/−)</option>
+                <option value="DAMAGE">Damage / write-off</option>
+              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <input name="quantity" required inputMode="numeric" placeholder="Quantity (+/−)" className={input} aria-label="Quantity" />
+                <input name="unitCost" inputMode="decimal" placeholder="Unit cost (receiving)" className={input} aria-label="Unit cost" />
+              </div>
+              <select name="supplierId" className={input} aria-label="Supplier">
+                <option value="">No supplier</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <input name="notes" required minLength={3} placeholder="Reason note (required)" className={input} aria-label="Reason note" />
+              <button className={btn}>Save stock movement</button>
+            </form>
+            <p className="mt-3 text-xs text-muted">
+              Every movement is written to the stock ledger against your login. Adjustments cannot push stock below zero.
+            </p>
+          </Card>
+
+          <Card title="Stock on hand">
+            <ScanInput wrapClassName="mb-3" className={input} placeholder="Filter by name, SKU or barcode" aria-label="Filter stock" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Table
+              head={["Product", "SKU", "On hand", "Alert at", ""]}
+              rows={filtered.map((p) => [
+                p.name,
+                p.sku,
+                <span key="s" className={p.stock !== null && p.stock <= p.lowStockThreshold ? "font-semibold text-danger" : ""}>{p.stock ?? "—"}</span>,
+                p.lowStockThreshold,
+                p.stock !== null && p.stock <= p.lowStockThreshold ? <span key="a" className="text-xs font-semibold text-danger">Low</span> : "",
+              ])}
+            />
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {error && <p className="rounded bg-danger/10 p-3 text-sm text-danger">{error}</p>}
-      {message && <p className="rounded bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+      {feedback}
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+      <div className={canManage ? "grid gap-6 xl:grid-cols-3" : ""}>
+        <div className={canManage ? "xl:col-span-2" : ""}>
           <Card
             title={`Products (${products.length})`}
             action={
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => setLabelsFor(products.filter((p) => selected.has(p.id)))} disabled={selected.size === 0} className={btnGhost}>Print labels ({selected.size})</button>
                 <button onClick={exportCsv} className={btnGhost}>Export CSV</button>
-                <button onClick={() => fileRef.current?.click()} className={btnGhost}>Import CSV</button>
-                <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
+                {canManage && (
+                  <>
+                    <button onClick={() => fileRef.current?.click()} className={btnGhost}>Import CSV</button>
+                    <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
+                  </>
+                )}
               </div>
             }
           >
@@ -161,11 +229,11 @@ export function Inventory({ role }: { role: Role }) {
                     <th className="px-2 py-2"><span className="sr-only">Select</span></th>
                     <th className="px-2 py-2">SKU</th><th className="px-2 py-2">Name</th><th className="px-2 py-2">Category</th>
                     <th className="px-2 py-2">Price</th>{canCost && <th className="px-2 py-2">Cost</th>}<th className="px-2 py-2">Stock</th>
-                    <th className="px-2 py-2">Web</th><th className="px-2 py-2">Status</th><th className="px-2 py-2"><span className="sr-only">Edit</span></th>
+                    <th className="px-2 py-2">Web</th><th className="px-2 py-2">Status</th>{canManage && <th className="px-2 py-2"><span className="sr-only">Edit</span></th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.length === 0 && <tr><td colSpan={10} className="px-2 py-6 text-center text-muted">No products</td></tr>}
+                  {filtered.length === 0 && <tr><td colSpan={canManage ? 10 : 9} className="px-2 py-6 text-center text-muted">No products</td></tr>}
                   {filtered.map((p) => (
                     <tr key={p.id} className={`border-b border-line ${p.isActive ? "" : "text-muted"}`}>
                       <td data-label="Select" className="px-2 py-2"><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select ${p.name}`} /></td>
@@ -176,12 +244,16 @@ export function Inventory({ role }: { role: Role }) {
                       {canCost && <td data-label="Cost" className="px-2 py-2">{money(p.costPrice ?? 0)}</td>}
                       <td data-label="Stock" className={`px-2 py-2 ${p.stock !== null && p.stock <= p.lowStockThreshold ? "font-semibold text-danger" : ""}`}>{p.stock ?? "—"}</td>
                       <td data-label="Web" className="px-2 py-2">
-                        <button onClick={async () => { await run(() => api(`/api/v1/products/${p.id}`, { method: "PATCH", body: { isPublicOnWebsite: !p.isPublicOnWebsite } })); run(load); }} className="text-brand underline">
-                          {p.isPublicOnWebsite ? "Shown" : "Hidden"}
-                        </button>
+                        {canManage ? (
+                          <button onClick={async () => { await run(() => api(`/api/v1/products/${p.id}`, { method: "PATCH", body: { isPublicOnWebsite: !p.isPublicOnWebsite } })); run(load); }} className="text-brand underline">
+                            {p.isPublicOnWebsite ? "Shown" : "Hidden"}
+                          </button>
+                        ) : (
+                          p.isPublicOnWebsite ? "Shown" : "Hidden"
+                        )}
                       </td>
                       <td data-label="Status" className="px-2 py-2">{p.isActive ? "Active" : "Archived"}</td>
-                      <td className="px-2 py-2"><button onClick={() => setEditing(p)} className="text-brand underline">Edit</button></td>
+                      {canManage && <td className="px-2 py-2"><button onClick={() => setEditing(p)} className="text-brand underline">Edit</button></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -190,51 +262,26 @@ export function Inventory({ role }: { role: Role }) {
           </Card>
         </div>
 
-        <div className="space-y-6">
-          <Card title="New product">
-            <form onSubmit={createProduct} className="grid grid-cols-2 gap-3 text-sm">
-              <input name="sku" required placeholder="SKU" className={input} />
-              <ScanInput name="barcode" placeholder="Barcode" className={input} aria-label="Barcode" />
-              <input name="name" required placeholder="Name" className={`${input} col-span-2`} />
-              <input name="price" required inputMode="decimal" placeholder="Price" className={input} />
-              {canCost && <input name="cost" inputMode="decimal" placeholder="Cost" className={input} />}
-              <input name="tax" inputMode="decimal" defaultValue={defaultTax} placeholder="Tax %" className={input} />
-              <input name="threshold" inputMode="numeric" defaultValue="5" placeholder="Low-stock alert at" className={input} />
-              <select name="category" className={input}>
-                <option value="">No category</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-              <label className="flex items-center gap-2"><input type="checkbox" name="public" /> On website</label>
-              <button className={`${btn} col-span-2`}>Add product</button>
-            </form>
-          </Card>
-
-          {role !== "CASHIER" && (
-            <Card title="Receive stock / adjust">
-              <form onSubmit={adjustStock} className="grid gap-3 text-sm">
-                <select name="productId" required className={input}>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.name} (on hand {p.stock ?? 0})</option>)}
+        {canManage && (
+          <div className="space-y-6">
+            <Card title="New product">
+              <form onSubmit={createProduct} className="grid grid-cols-2 gap-3 text-sm">
+                <input name="sku" required placeholder="SKU" className={input} />
+                <ScanInput name="barcode" placeholder="Barcode" className={input} aria-label="Barcode" />
+                <input name="name" required placeholder="Name" className={`${input} col-span-2`} />
+                <input name="price" required inputMode="decimal" placeholder="Price" className={input} />
+                {canCost && <input name="cost" inputMode="decimal" placeholder="Cost" className={input} />}
+                <input name="tax" inputMode="decimal" defaultValue={defaultTax} placeholder="Tax %" className={input} />
+                <input name="threshold" inputMode="numeric" defaultValue="5" placeholder="Low-stock alert at" className={input} />
+                <select name="category" className={input}>
+                  <option value="">No category</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                <select name="movementType" className={input} defaultValue="PURCHASE_RECEIPT">
-                  <option value="PURCHASE_RECEIPT">Receive from supplier</option>
-                  <option value="ADJUSTMENT">Stock count adjustment (+/−)</option>
-                  <option value="DAMAGE">Damage / write-off</option>
-                </select>
-                <div className="grid grid-cols-2 gap-3">
-                  <input name="quantity" required inputMode="numeric" placeholder="Quantity (+/−)" className={input} />
-                  <input name="unitCost" inputMode="decimal" placeholder="Unit cost (receiving)" className={input} />
-                </div>
-                <select name="supplierId" className={input}>
-                  <option value="">No supplier</option>
-                  {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input name="notes" required minLength={3} placeholder="Reason note (required)" className={input} />
-                <button className={btn}>Save stock movement</button>
+                <label className="flex items-center gap-2"><input type="checkbox" name="public" /> On website</label>
+                <button className={`${btn} col-span-2`}>Add product</button>
               </form>
             </Card>
-          )}
 
-          {role !== "CASHIER" && (
             <Card title="Categories">
               <form onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const ok = await run(() => api("/api/v1/categories", { body: { name: f.get("name") } }), "Category added"); if (ok !== undefined) { e.currentTarget.reset(); run(load); } }} className="mb-4 flex gap-2">
                 <input name="name" required placeholder="New category" className={input} />
@@ -251,8 +298,8 @@ export function Inventory({ role }: { role: Role }) {
                 ))}
               </ul>
             </Card>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {editing && (

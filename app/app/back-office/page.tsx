@@ -1,7 +1,7 @@
-import { BackOffice } from "../../../components/back-office/BackOffice";
+import { redirect } from "next/navigation";
 
 export const metadata = { title: "Back office" };
 
 export default function BackOfficePage() {
-  return <BackOffice />;
+  redirect("/app/back-office/overview");
 }

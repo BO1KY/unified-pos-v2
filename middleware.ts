@@ -1,28 +1,34 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
+import { canAccessBackOfficePath } from "./lib/back-office-access";
+import type { Role } from "./lib/auth";
 
 const SESSION_COOKIE = "pos_session";
 const REFRESH_COOKIE = "pos_refresh";
 
 // Gate for /app/*. A valid access token passes. An expired one still passes when a refresh
 // cookie exists: the page then refreshes silently on its first API call. Real authorisation
-// happens in every API route, so this is only a UX gate.
+// happens in every API route, so this is only a UX gate. The access token's role is also
+// checked against the back-office sitemap, so a restricted workspace cannot be opened by URL.
 export async function middleware(req: NextRequest) {
   const access = req.cookies.get(SESSION_COOKIE)?.value;
   const hasRefresh = Boolean(req.cookies.get(REFRESH_COOKIE)?.value);
-  let accessValid = false;
+  let role: Role | null = null;
   if (access && process.env.JWT_SECRET) {
     try {
-      await jwtVerify(access, new TextEncoder().encode(process.env.JWT_SECRET));
-      accessValid = true;
+      const { payload } = await jwtVerify(access, new TextEncoder().encode(process.env.JWT_SECRET));
+      role = (payload.role as Role | undefined) ?? null;
     } catch {
-      accessValid = false;
+      role = null;
     }
   }
-  if (!accessValid && !hasRefresh) {
+  if (!role && !hasRefresh) {
     const url = new URL("/login", req.url);
     url.searchParams.set("next", req.nextUrl.pathname);
     return NextResponse.redirect(url);
+  }
+  if (role && req.nextUrl.pathname.startsWith("/app/back-office") && !canAccessBackOfficePath(role, req.nextUrl.pathname)) {
+    return NextResponse.redirect(new URL("/app/back-office/overview", req.url));
   }
   return NextResponse.next();
 }

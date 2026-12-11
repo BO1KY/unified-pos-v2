@@ -15,7 +15,7 @@ Status key: **Built** = works in this app today. **Partial** = some of it exists
 | Void and refund (returns) | Built | `sales/[id]/void`, `sales/[id]/refund`. |
 | Suspended sales (park and recall) | Built | `HeldSale`; held on the server per branch, picked up once. Needs a connection. |
 | Quotes | Built | `Quote`, `QT-` numbers. Priced like a sale, no stock reserved, sold at the quoted prices once. |
-| Invoices (numbering, print) | Built | `INV-` numbers on first print; printed from the till or the Sales screen. Email not yet. |
+| Invoices (numbering, print) | Built | `INV-` numbers on first print; printed from the till or Sales & POS → Receipts. Email not yet. |
 | Discounts and price rules | Partial | Line, cart and customer-default discounts, each a percentage or an amount. Quotes keep theirs. No discount report yet, and no separate price-rule module. |
 | Item kits (bundles sold together) | Missing | No model. |
 | Gift cards as a payment method and rewards | Missing | No model. |
@@ -29,7 +29,7 @@ Status key: **Built** = works in this app today. **Partial** = some of it exists
 | Stock per location | Built | Branches act as stock locations. |
 | Stock adjustments, stocktake (cycle count), transfers | Built | |
 | Immutable stock ledger | Built | `StockLedger`. |
-| Product CSV import and export | Built | `lib/csv.ts`, Inventory screen. |
+| Product CSV import and export | Built | `lib/csv.ts`, Inventory → Products & categories. |
 | Shelf label printing (Code 128) | Built | JsBarcode on the Inventory screen. |
 | Weighted (scale) barcodes | Missing | |
 

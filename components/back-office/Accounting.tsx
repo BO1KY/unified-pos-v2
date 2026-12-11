@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "../../lib/api-client";
-import { btn, btnGhost, Card, input, money, Segmented, Stat, StatStrip, Table, toCentsInput } from "./shared";
+import { btn, btnGhost, Card, input, money, Stat, StatStrip, Table, toCentsInput } from "./shared";
 
 type AccountType = "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
 type Account = { id: string; code: string; name: string; type: AccountType; isArchived: boolean };
@@ -44,8 +45,10 @@ const monthStartYmd = () => { const d = new Date(); return `${d.getFullYear()}-$
 const jeNumber = (n: number) => `JE-${String(n).padStart(6, "0")}`;
 const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
-export function Accounting() {
-  const [view, setView] = useState<"journal" | "accounts" | "reports">("journal");
+type AccountingView = "journal" | "accounts" | "reports";
+
+export function Accounting({ view = "journal" }: { view?: AccountingView }) {
+  const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
@@ -58,18 +61,14 @@ export function Accounting() {
 
   return (
     <div className="space-y-6">
-      <Segmented
-        label="Accounting view"
-        options={[
-          { key: "journal", label: "Journal" },
-          { key: "accounts", label: "Chart of accounts" },
-          { key: "reports", label: "Reports" },
-        ]}
-        value={view}
-        onChange={setView}
-      />
       {error && <p role="alert" className="rounded-control bg-danger/10 p-3 text-sm text-danger">{error}</p>}
-      {view === "journal" && <JournalTab accounts={active} hasAccounts={accounts.length > 0} onGoToChart={() => setView("accounts")} />}
+      {view === "journal" && (
+        <JournalTab
+          accounts={active}
+          hasAccounts={accounts.length > 0}
+          onGoToChart={() => router.push("/app/back-office/accounting/accounts")}
+        />
+      )}
       {view === "accounts" && <AccountsTab accounts={accounts} onChanged={() => setVersion((v) => v + 1)} />}
       {view === "reports" && <ReportsTab accounts={accounts} />}
     </div>

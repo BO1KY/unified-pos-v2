@@ -37,20 +37,15 @@ const hoursOf = (checkIn: string, checkOut: string | null) =>
   checkOut ? ((Date.parse(checkOut) - Date.parse(checkIn)) / 3_600_000).toFixed(2) : "—";
 const STATUS: Record<LeaveRequest["status"], string> = { PENDING: "Pending", APPROVED: "Approved", REFUSED: "Refused", CANCELLED: "Cancelled" };
 
-export function HR({ me }: { me: Me }) {
+export function HR({ me, view = "attendance" }: { me: Me; view?: Tab }) {
   const manager = me.role !== "CASHIER";
-  const [tab, setTab] = useState<Tab>("attendance");
-  const options: { key: Tab; label: string }[] = [
-    { key: "attendance", label: "Attendance" },
-    { key: "leave", label: "Leave" },
-    ...(manager ? [{ key: "employees" as Tab, label: "Employees" }] : []),
-  ];
   return (
     <div className="space-y-6">
-      <Segmented label="HR view" options={options} value={tab} onChange={setTab} />
-      {tab === "attendance" && <AttendanceTab manager={manager} />}
-      {tab === "leave" && <LeaveTab manager={manager} />}
-      {tab === "employees" && manager && <EmployeesTab />}
+      {view === "attendance" && <AttendanceTab manager={manager} />}
+      {view === "leave" && <LeaveTab manager={manager} />}
+      {view === "employees" && (
+        manager ? <EmployeesTab /> : <Card title="Staff directory"><p className="text-sm text-muted">Your role cannot open the staff directory.</p></Card>
+      )}
     </div>
   );
 }

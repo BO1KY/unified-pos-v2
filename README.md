@@ -9,7 +9,7 @@ the public API below and never touch the database.
 | `/` | Anyone | Redirects to staff sign-in |
 | `/login` | Staff | Signs in and routes by role: cashiers to `/app/pos`, managers and admins to `/app/back-office` |
 | `/app/pos` | Cashiers | Touch/keyboard POS, shift guard, holds, discounts, split payments, offline queue, 80mm receipt, receipt by email |
-| `/app/back-office` | Managers, admins | Dashboard, inventory, purchasing (orders, stocktakes, transfers), stock ledger, sales and refunds, shifts, reports (CSV/PDF), customers and suppliers, staff and settings |
+| `/app/back-office` | Managers, admins | Routed back office: overview; sales; inventory; purchasing; customers and CRM; accounting; reports; projects; staff; settings. Cashiers can open their own receipts, the product catalogue, attendance and leave |
 | `/api/v1/public/*`, `/api/v1/inquiries` | Anyone | Public catalogue, business profile and contact form. Read-only data, CORS-enabled for other sites |
 | `/embed.js` | Existing websites | Drop-in store widget (products and contact form) for any page |
 | `/api/v1/*` | Staff | JSON API with role checks on every route |
@@ -58,9 +58,18 @@ npm run dev
 - **Auth:** a 15-minute signed (HS256) access token in an HTTP-only cookie, plus an opaque refresh token (14 days). The refresh token is stored only as a SHA-256 hash and is rotated on every use; reusing a rotated token is rejected. `/app/*` is gated by `middleware.ts`; every API route checks the role.
 - **RBAC:** the permission map lives in `lib/rbac.ts`. Cashiers never receive `costPrice` (stripped in `lib/dto.ts`), cannot adjust stock, and cannot refund or void.
 
+## Documentation
+
+- [Back-office sitemap](docs/back-office-sitemap.md): modules, pages, local controls, roles and legacy redirects.
+- [Back-office guide](docs/back-office-guide.md): staff-facing guide to daily tasks and settings.
+- [ERP feature matrix](docs/erp-feature-matrix.md): what is built, partial and deferred.
+- [ERP implementation plan](docs/erp-implementation-plan.md): phases, change checklist and backlog.
+- [Operations guide](docs/operations.md): environment, migrations, backup, restore and troubleshooting.
+- [Design system](docs/design-system.md): tokens and component conventions.
+
 ## Branding and printing
 
-Admins set these under **Staff & settings**:
+Admins set these under **Settings**: branding and contact details in **Settings → Organization**, receipt format and printing in **Settings → POS & receipts**.
 
 - **Brand colour**. One colour drives the POS, the back office, the website and the store widget. Buttons use white text, so the app refuses colours too light for that to read. Changes show on the next page load.
 - **Logo** (PNG, JPEG, WebP or GIF, up to 300 KB). Shown in the website header, the POS header and on receipts.
@@ -88,7 +97,7 @@ Restart the app after changing `.env`. Leave `SMTP_HOST` empty to switch email o
 - **Website enquiries.** The business email is notified and can reply straight to the customer. The message is saved first, so a mail failure never loses it.
 - **Receipts.** On the till, after a sale, the cashier can email the receipt to a customer. The receipt shows the same totals the till shows.
 
-Admins check the set-up under **Staff & settings → Email**, which also sends a test message. Without SMTP, enquiries are still saved in the back office, and receipts cannot be emailed.
+Admins check the set-up under **Settings → Email & integrations**, which also sends a test message. Without SMTP, enquiries are still saved in the back office, and receipts cannot be emailed.
 
 ## Website and existing sites
 
@@ -126,11 +135,11 @@ The storefront and any existing website read the same public API. Nothing in the
 
 ## Known limits (read before going live)
 
-- **Offline PIN switching is off by default.** Turn it on under *Stock and tills*. Tills then keep a slow PBKDF2 check of each cashier's PIN, so a till that holds them can try PIN guesses offline. Use 6-digit PINs with it on. A till can only switch offline after it has been online once, and PINs set before the option was turned on must be entered again.
+- **Offline PIN switching is off by default.** Turn it on under **Settings → Security**. Tills then keep a slow PBKDF2 check of each cashier's PIN, so a till that holds them can try PIN guesses offline. Use 6-digit PINs with it on. A till can only switch offline after it has been online once, and PINs set before the option was turned on must be entered again.
 - **Offline receipt numbers** come from a block of 25 numbers the till reserves while online (for example `MAIN-000123`). The server keeps the printed number when it is valid. When a block runs out offline, the till prints a provisional `OFF-…` number and the server assigns the real one on sync. Unused numbers in a block show as gaps.
-- **Stock below zero** is controlled by *Keep selling when stock on hand runs out* (on by default, so trading never stops). When it is off, online sales that would go below zero are refused. Offline sales are always kept, so stock can go negative after sync and the ledger notes them. Stock adjustments still cannot push stock below zero.
+- **Stock below zero** is controlled by **Settings → Inventory rules → Keep selling when stock on hand runs out** (on by default, so trading never stops). When it is off, online sales that would go below zero are refused. Offline sales are always kept, so stock can go negative after sync and the ledger notes them. Stock adjustments still cannot push stock below zero.
 - **Throttling** (10 failures per 15 minutes, per sign-in email or per till PIN, and client address) is stored in the database, so every app instance shares the same limit and a restart does not clear it.
-- **Branches** are created under *Staff & business*. Each staff member sells from their own branch, and reports can show all branches or one.
+- **Branches** are created under **Settings → Branches & stores**. Each staff member sells from their own branch, and reports can show all branches or one.
 - **Customers and suppliers are archived, not deleted.** Their sales and payments stay. A customer who still owes money cannot be archived until the balance is paid, and archived customers cannot take new sales.
 - **Credit sales** need a customer whose remaining limit covers the credit part. The check is repeated on the server.
 - **Cash in/out and the X report need a connection.** The till disables them while offline. Closing a shift also still needs the server.
@@ -143,7 +152,9 @@ The storefront and any existing website read the same public API. Nothing in the
 
 ## Testing
 
-Two suites run against a running app. Both create real sales, customers, staff and shifts, so run them only against a freshly seeded database, never a live till.
+`npm run test:nav` is a database-free check of the back-office sitemap: every destination has a page file, labels and URLs are unique, and the role rules match the access policy. Run it with `npm run typecheck` and `npm run build` on every change.
+
+Two further suites run against a running app. Both create real sales, customers, staff and shifts, so run them only against a freshly seeded database, never a live till.
 
 - `scripts/api-test.mjs` (89 checks) covers login and refresh rotation, role permissions, the shift guard, sales and split tender, idempotent resend, offline sync, refunds, voids, stock, customer accounts, reports and staff management.
 - `scripts/scenario-test.mjs` (231 checks) plays out small-business days: a café taking cash, card and split payments, with cash paid out for a delivery and put back from the safe, then X and Z reads; a regular on account with a credit limit; archiving a customer who has paid off their tab; a shop that stops selling below zero stock; a second branch with its own staff and receipt numbers; purchasing (orders sent, part and short deliveries, costs updated, a stocktake that finds a surplus and a shortage, and transfers received and cancelled between branches); a till that goes offline and syncs numbered receipts; PIN switching while offline; PIN lockout; and a cash-up that must balance to the cent. It also covers held carts, quotes (paid at their quoted prices, refused when used or cancelled, and refused offline), invoices, voids and expenses. It covers discounts too: customer defaults (percentage and amount), a line's own discount replacing the default, percentages on lines and the cart shared across lines, refusal of a line or cart with both a percentage and an amount, a quote keeping its discount after the default is removed, and an offline sale keeping the discount the till charged. It also checks the brand colour (refused when too light, staff only), the public profile and its CORS headers, website enquiries (saved, and bad input answered cleanly), and the email set-up (refused with SMTP unset; checks that send mail are skipped when SMTP is configured).
@@ -162,6 +173,9 @@ node scripts/scenario-test.mjs
 
 ## Backups
 
+Back up PostgreSQL with `pg_dump` and keep a copy off the server. The full routine, including restore steps and a backup check, is in [docs/operations.md](docs/operations.md).
+
 ```powershell
-docker compose exec db pg_dump -U pos pos > backup.sql
+docker compose exec -T db pg_dump -U pos -d pos -f /tmp/pos-backup.sql
+docker compose cp db:/tmp/pos-backup.sql .\pos-backup.sql
 ```

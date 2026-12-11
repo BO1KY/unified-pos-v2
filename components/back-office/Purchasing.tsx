@@ -34,8 +34,7 @@ function Feedback({ error, message }: { error: string; message: string }) {
   );
 }
 
-export function Purchasing() {
-  const [section, setSection] = useState<"orders" | "stocktake" | "transfers">("orders");
+export function Purchasing({ section }: { section: "orders" | "stocktake" | "transfers" }) {
   const [branchId, setBranchId] = useState("");
 
   useEffect(() => {
@@ -44,25 +43,12 @@ export function Purchasing() {
       .catch(() => setBranchId(""));
   }, []);
 
-  const sections = [
-    { key: "orders", label: "Purchase orders" },
-    { key: "stocktake", label: "Stocktake" },
-    { key: "transfers", label: "Transfers" },
-  ] as const;
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {sections.map((s) => (
-          <button key={s.key} onClick={() => setSection(s.key)} className={section === s.key ? btn : btnGhost}>
-            {s.label}
-          </button>
-        ))}
-      </div>
+    <>
       {section === "orders" && <PurchaseOrders />}
       {section === "stocktake" && <Stocktakes />}
       {section === "transfers" && <Transfers branchId={branchId} />}
-    </div>
+    </>
   );
 }
 
