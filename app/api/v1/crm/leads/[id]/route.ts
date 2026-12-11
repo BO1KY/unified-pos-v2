@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+﻿import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../../lib/http";
 import { can } from "../../../../../../lib/rbac";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // One lead with its owner, linked customer and every activity, earliest due first.
 export const GET = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const lead = await prisma.lead.findFirst({
     where: { id, businessId: session.businessId },
@@ -26,7 +26,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 // Partial update. A stage change resets the probability (unless one is sent) and closes or reopens the lead.
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = leadUpdateSchema.parse(await readJson(req));
   const current = await prisma.lead.findFirst({ where: { id, businessId: session.businessId } });

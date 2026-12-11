@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { can } from "../../../../lib/rbac";
 import { expenseCreateSchema } from "../../../../lib/schemas";
@@ -9,7 +9,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // Expenses for this branch, with totals by category for the chosen days.
 export const GET = route(async (req) => {
   const session = await requireSession();
-  if (!can.recordExpenses(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.recordExpenses(session)) throw new ApiError(403, "Forbidden");
 
   const p = new URL(req.url).searchParams;
   const from = p.get("from");
@@ -54,7 +54,7 @@ export const GET = route(async (req) => {
 // Logs an expense. The amount includes tax, which is recorded separately so it can be reported.
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.recordExpenses(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.recordExpenses(session)) throw new ApiError(403, "Forbidden");
   const body = expenseCreateSchema.parse(await readJson(req));
   const day = body.expenseDate ?? new Date().toISOString().slice(0, 10);
   const expense = await prisma.expense.create({

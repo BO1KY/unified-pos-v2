@@ -14,10 +14,12 @@ export async function middleware(req: NextRequest) {
   const access = req.cookies.get(SESSION_COOKIE)?.value;
   const hasRefresh = Boolean(req.cookies.get(REFRESH_COOKIE)?.value);
   let role: Role | null = null;
+  let permissions: string[] | undefined;
   if (access && process.env.JWT_SECRET) {
     try {
       const { payload } = await jwtVerify(access, new TextEncoder().encode(process.env.JWT_SECRET));
       role = (payload.role as Role | undefined) ?? null;
+      permissions = Array.isArray(payload.permissions) ? (payload.permissions as string[]) : undefined;
     } catch {
       role = null;
     }
@@ -27,8 +29,15 @@ export async function middleware(req: NextRequest) {
     url.searchParams.set("next", req.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
-  if (role && req.nextUrl.pathname.startsWith("/app/back-office") && !canAccessBackOfficePath(role, req.nextUrl.pathname)) {
-    return NextResponse.redirect(new URL("/app/back-office/overview", req.url));
+  const path = req.nextUrl.pathname;
+  if (role) {
+    const subject = { role, permissions };
+    if (path.startsWith("/app/back-office") && !canAccessBackOfficePath(subject, path)) {
+      return NextResponse.redirect(new URL("/app/back-office/overview", req.url));
+    }
+    if (path.startsWith("/app/pos") && !canAccessBackOfficePath(subject, path)) {
+      return NextResponse.redirect(new URL("/app/profile", req.url));
+    }
   }
   return NextResponse.next();
 }

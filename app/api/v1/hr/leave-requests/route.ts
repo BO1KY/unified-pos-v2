@@ -1,4 +1,4 @@
-import type { LeaveStatus, Prisma } from "@prisma/client";
+﻿import type { LeaveStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { assertNoOverlap, inclusiveDays, leaveRequestSchema, ownEmployee } from "../../../../../lib/hr";
@@ -16,7 +16,7 @@ export const GET = route(async (req) => {
     businessId: session.businessId,
     ...(status && (STATUSES as readonly string[]).includes(status) ? { status: status as LeaveStatus } : {}),
   };
-  if (can.manageStaffRecords(session.role)) {
+  if (can.manageStaffRecords(session)) {
     const employeeId = p.get("employeeId");
     if (employeeId) where.employeeId = employeeId;
   } else {
@@ -42,7 +42,7 @@ export const GET = route(async (req) => {
 export const POST = route(async (req) => {
   const session = await requireSession();
   const body = leaveRequestSchema.parse(await readJson(req));
-  const manager = can.manageStaffRecords(session.role);
+  const manager = can.manageStaffRecords(session);
   let employeeId: string;
   if (body.employeeId) {
     if (!manager) throw new ApiError(403, "Only managers can request leave for someone else");

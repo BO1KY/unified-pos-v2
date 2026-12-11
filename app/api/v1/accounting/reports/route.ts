@@ -1,4 +1,4 @@
-import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
+﻿import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { balanceSheet, ledger, profitAndLoss, trialBalance } from "../../../../../lib/accounting";
 import { can } from "../../../../../lib/rbac";
 
@@ -12,7 +12,7 @@ const ymd = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
 //   ledger          ?accountId&from&to
 export const GET = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageAccounts(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageAccounts(session)) throw new ApiError(403, "Forbidden");
   const p = new URL(req.url).searchParams;
   const report = p.get("report");
   const from = ymd(p.get("from"));

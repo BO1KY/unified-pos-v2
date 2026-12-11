@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../../lib/db";
+﻿import { prisma } from "../../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../../lib/http";
 import { can } from "../../../../../../lib/rbac";
 import { activityUpdateSchema } from "../../../../../../lib/crm";
@@ -14,7 +14,7 @@ async function findOwned(businessId: string, id: string) {
 // Mark an activity done or open again, or change its details.
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = activityUpdateSchema.parse(await readJson(req));
   const current = await findOwned(session.businessId, id);
@@ -33,7 +33,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 
 export const DELETE = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const current = await findOwned(session.businessId, id);
   await prisma.activity.delete({ where: { id: current.id } });

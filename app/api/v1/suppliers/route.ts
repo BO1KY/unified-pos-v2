@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { partySchema } from "../../../../lib/schemas";
 import { can } from "../../../../lib/rbac";
@@ -17,7 +17,7 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageProducts(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageProducts(session)) throw new ApiError(403, "Forbidden");
   const body = partySchema.parse(await readJson(req));
   return ok(
     await prisma.supplier.create({

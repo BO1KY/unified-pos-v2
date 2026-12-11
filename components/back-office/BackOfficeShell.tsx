@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
@@ -34,7 +34,7 @@ import {
 import { setDefaultCurrency, btnGhost } from "./shared";
 
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
-type Me = { id: string; name: string; role: Role };
+type Me = { id: string; name: string; email?: string; role: Role; roleName?: string; permissions?: string[]; salesCode?: string | null };
 type Business = { currencySymbol: string };
 
 type BackOfficeContextValue = { me: Me; currency: string };
@@ -60,24 +60,24 @@ const ICONS: Record<NavIcon, LucideIcon> = {
 };
 
 function NavList({
-  role,
+  me,
   pathname,
   onNavigate,
 }: {
-  role: Role;
+  me: Me;
   pathname: string;
   onNavigate?: () => void;
 }) {
-  const active = findActiveModule(role, pathname);
+  const active = findActiveModule(me, pathname);
   return (
     <nav aria-label="Back office" className="flex flex-col gap-1">
-      {visibleModules(role).map((module: NavModule) => {
+      {visibleModules(me).map((module: NavModule) => {
         const Icon = ICONS[module.icon];
         const isActive = active?.module.key === module.key;
         return (
           <div key={module.key}>
             <Link
-              href={moduleHome(module, role)}
+              href={moduleHome(module, me)}
               onClick={onNavigate}
               aria-current={isActive && !active?.section ? "page" : undefined}
               className={`relative flex items-center gap-3 rounded-control px-3 py-2 text-sm font-medium ${
@@ -186,7 +186,7 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  const label = me ? destinationLabel(me.role, pathname) : { title: "Back office", crumb: [] };
+  const label = me ? destinationLabel(me, pathname) : { title: "Back office", crumb: [] };
 
   useEffect(() => {
     if (me) document.title = `${label.title} | Back office`;
@@ -214,12 +214,12 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
         </main>
       );
     }
-    return <div className="p-8 text-muted">Loading…</div>;
+    return <div className="p-8 text-muted">Loadingâ€¦</div>;
   }
 
-  const allowed = canAccessBackOfficePath(me.role, pathname);
-  const activeModule = findActiveModule(me.role, pathname);
-  const homeHref = activeModule ? moduleHome(activeModule.module, me.role) : "/app/back-office/overview";
+  const allowed = canAccessBackOfficePath(me, pathname);
+  const activeModule = findActiveModule(me, pathname);
+  const homeHref = activeModule ? moduleHome(activeModule.module, me) : "/app/back-office/overview";
 
   async function signOut() {
     await api("/api/v1/auth/logout", { body: {} }).catch(() => undefined);
@@ -233,7 +233,7 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
           <Link href="/app/back-office/overview" className="mb-4 hidden px-3 font-display text-lg text-ink md:block">
             Back office
           </Link>
-          <NavList role={me.role} pathname={pathname} />
+          <NavList me={me} pathname={pathname} />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -258,7 +258,9 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
               </nav>
               <h1 className="min-w-0 truncate font-display text-xl text-ink">{label.title}</h1>
             </div>
-            <span className="hidden text-sm text-muted sm:inline">{me.name} · {me.role.toLowerCase()}</span>
+            <Link href="/app/profile" className="hidden text-sm text-muted hover:text-ink sm:inline">
+              {me.name} · {me.roleName ?? me.role.toLowerCase()}
+            </Link>
             <ThemeToggle />
             <button type="button" onClick={signOut} className={btnGhost}>Sign out</button>
           </header>
@@ -298,7 +300,7 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
                   <X size={20} aria-hidden />
                 </button>
               </div>
-              <NavList role={me.role} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
+              <NavList me={me} pathname={pathname} onNavigate={() => setDrawerOpen(false)} />
             </div>
           </>
         )}

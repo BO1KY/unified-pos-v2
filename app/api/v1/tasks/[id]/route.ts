@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { assertBusinessUser } from "../../../../../lib/crm";
 import { completedAtFor, taskUpdateSchema } from "../../../../../lib/projects";
@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // Change a task: move its stage, reassign, change priority or due date. Moving into Done records when.
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.manageProjects(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageProjects(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = taskUpdateSchema.parse(await readJson(req));
   const task = await prisma.task.findFirst({ where: { id, businessId: session.businessId } });
@@ -31,7 +31,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 
 export const DELETE = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
-  if (!can.manageProjects(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageProjects(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const task = await prisma.task.findFirst({ where: { id, businessId: session.businessId }, select: { id: true } });
   if (!task) throw new ApiError(404, "Task not found");

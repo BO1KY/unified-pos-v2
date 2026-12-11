@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { branchCreateSchema } from "../../../../lib/schemas";
 import { can } from "../../../../lib/rbac";
@@ -19,7 +19,7 @@ export const GET = route(async () => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageBusiness(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageBusiness(session)) throw new ApiError(403, "Forbidden");
   const body = branchCreateSchema.parse(await readJson(req));
   const branch = await prisma.branch.create({
     data: {

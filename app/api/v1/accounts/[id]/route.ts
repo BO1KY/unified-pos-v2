@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { accountUpdateSchema } from "../../../../../lib/accounting";
 import { can } from "../../../../../lib/rbac";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // journal lines are read through them. Archive instead of deleting.
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.manageAccounts(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageAccounts(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = accountUpdateSchema.parse(await readJson(req));
   const account = await prisma.account.findFirst({ where: { id, businessId: session.businessId } });

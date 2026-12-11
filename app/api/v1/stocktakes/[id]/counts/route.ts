@@ -1,4 +1,4 @@
-import { can } from "../../../../../../lib/rbac";
+﻿import { can } from "../../../../../../lib/rbac";
 import { prisma } from "../../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../../lib/http";
 import { stocktakeCountsSchema } from "../../../../../../lib/schemas";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // Records counted quantities on an open stocktake. A product can be counted again until it is completed.
 export const PUT = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.adjustStock(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.adjustStock(session)) throw new ApiError(403, "Forbidden");
   requireStockManager(session);
   const { id } = await params;
   const body = stocktakeCountsSchema.parse(await readJson(req));

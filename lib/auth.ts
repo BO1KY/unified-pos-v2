@@ -7,6 +7,9 @@ export type Session = {
   sub: string;
   name: string;
   role: Role;
+  roleName?: string;
+  permissions?: string[];
+  salesCode?: string | null;
   businessId: string;
   branchId: string;
 };

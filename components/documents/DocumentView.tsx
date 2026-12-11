@@ -61,7 +61,7 @@ export function DocumentView({ doc }: { doc: DocumentData }) {
             {doc.customer.taxId && <div>Tax ID: {doc.customer.taxId}</div>}
           </>
         ) : (
-          <div className="text-slate-500">Walk-in customer</div>
+          <div className="text-slate-500">Cash customer</div>
         )}
       </div>
 

@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { stockAdjustSchema } from "../../../../../lib/schemas";
 import { can } from "../../../../../lib/rbac";
@@ -6,7 +6,7 @@ import { can } from "../../../../../lib/rbac";
 // Every stock change writes a ledger row and updates the cached quantity in one transaction.
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.adjustStock(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.adjustStock(session)) throw new ApiError(403, "Forbidden");
   const body = stockAdjustSchema.parse(await readJson(req));
 
   const result = await prisma.$transaction(async (tx) => {

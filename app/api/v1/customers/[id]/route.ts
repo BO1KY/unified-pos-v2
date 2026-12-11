@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { customerUpdateSchema } from "../../../../../lib/schemas";
 import { can } from "../../../../../lib/rbac";
@@ -23,7 +23,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
-  if (!can.manageCustomers(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCustomers(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = customerUpdateSchema.parse(await readJson(req));
   const existing = await prisma.customer.findFirst({ where: { id, businessId: session.businessId } });

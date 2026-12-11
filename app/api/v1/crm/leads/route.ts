@@ -1,4 +1,4 @@
-import type { LeadStage, Prisma } from "@prisma/client";
+﻿import type { LeadStage, Prisma } from "@prisma/client";
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { can } from "../../../../../lib/rbac";
@@ -7,7 +7,7 @@ import { assertBusinessUser, isClosedStage, LEAD_STAGES, leadCreateSchema, STAGE
 // Leads for the pipeline. ?stage= filters by stage, ?q= searches name, company and title.
 export const GET = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const params = new URL(req.url).searchParams;
   const q = params.get("q")?.trim();
   const stage = params.get("stage");
@@ -45,7 +45,7 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const body = leadCreateSchema.parse(await readJson(req));
   // The person creating a lead owns it unless another owner, or none, is sent.
   const ownerId = body.ownerId === undefined ? session.sub : body.ownerId;

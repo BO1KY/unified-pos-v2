@@ -1,4 +1,4 @@
-import type { Role } from "../../lib/auth";
+﻿import type { AccessSubject } from "../../lib/permissions";
 import { canAccessBackOfficePath } from "../../lib/back-office-access";
 
 // The back-office sitemap: primary modules, then the few destinations inside each one.
@@ -22,6 +22,7 @@ export type NavSection = {
   label: string;
   href: string;
   description?: string;
+  external?: boolean;
 };
 
 export type NavModule = {
@@ -50,6 +51,7 @@ export const NAV_MODULES: NavModule[] = [
     sections: [
       { key: "receipts", label: "Receipts & refunds", href: `${base}/sales/receipts` },
       { key: "shifts", label: "Shifts & cash-up", href: `${base}/sales/shifts` },
+      { key: "till", label: "Open till (POS)", href: "/app/pos", external: true },
     ],
   },
   {
@@ -96,6 +98,7 @@ export const NAV_MODULES: NavModule[] = [
       { key: "accounts", label: "Chart of accounts", href: `${base}/accounting/accounts` },
       { key: "reports", label: "Financial reports", href: `${base}/accounting/reports` },
       { key: "expenses", label: "Expenses", href: `${base}/accounting/expenses` },
+      { key: "payroll", label: "Payroll & payslips", href: `${base}/accounting/payroll` },
     ],
   },
   {
@@ -182,26 +185,26 @@ function matches(href: string, pathname: string) {
 
 // Modules and sections a role may see. A module is hidden when none of its destinations
 // are allowed, so the sidebar never offers an empty or forbidden workspace.
-export function visibleModules(role: Role): NavModule[] {
+export function visibleModules(subject: AccessSubject): NavModule[] {
   return NAV_MODULES.map((m) => {
-    const sections = m.sections.filter((s) => canAccessBackOfficePath(role, s.href));
+    const sections = m.sections.filter((s) => canAccessBackOfficePath(subject, s.href));
     return { ...m, sections };
   }).filter((m) =>
-    m.sections.length > 0 ? true : canAccessBackOfficePath(role, m.href),
+    m.sections.length > 0 ? true : canAccessBackOfficePath(subject, m.href),
   );
 }
 
-export function moduleHome(module: NavModule, role: Role): string {
-  const first = module.sections.find((s) => canAccessBackOfficePath(role, s.href));
+export function moduleHome(module: NavModule, subject: AccessSubject): string {
+  const first = module.sections.find((s) => canAccessBackOfficePath(subject, s.href));
   return first?.href ?? module.href;
 }
 
 export function findActiveModule(
-  role: Role,
+  subject: AccessSubject,
   pathname: string,
 ): { module: NavModule; section: NavSection | null } | null {
   const path = normalise(pathname);
-  const modules = visibleModules(role);
+  const modules = visibleModules(subject);
   let best: { module: NavModule; section: NavSection | null } | null = null;
   let bestLength = -1;
   for (const module of modules) {
@@ -221,8 +224,8 @@ export function findActiveModule(
 
 // Breadcrumb labels for the header. The shell keeps the page title and breadcrumb in one
 // place so routes never need to repeat them.
-export function destinationLabel(role: Role, pathname: string): { title: string; crumb: string[] } {
-  const active = findActiveModule(role, pathname);
+export function destinationLabel(subject: AccessSubject, pathname: string): { title: string; crumb: string[] } {
+  const active = findActiveModule(subject, pathname);
   if (!active) return { title: "Back office", crumb: [] };
   const crumb = [active.module.label];
   if (active.section && active.section.href !== active.module.href) crumb.push(active.section.label);

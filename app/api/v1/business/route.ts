@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 
 export const dynamic = "force-dynamic";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
@@ -18,7 +18,7 @@ export const GET = route(async () => {
 
 export const PATCH = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageBusiness(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageBusiness(session)) throw new ApiError(403, "Forbidden");
   const body = businessUpdateSchema.parse(await readJson(req));
   return ok(await prisma.business.update({ where: { id: session.businessId }, data: body }));
 });

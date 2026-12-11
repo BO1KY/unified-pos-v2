@@ -28,6 +28,7 @@ export type CreateSaleInput = {
   payments: PaymentInput[];
   cartDiscount?: number;
   cartDiscountPercent?: number;
+  taxInvoiceRequested?: boolean;
   offlineCreatedAt?: Date | null;
   // Offline sales only (see createSale).
   cashierId?: string | null;
@@ -203,6 +204,7 @@ export async function createSale(session: Session, input: CreateSaleInput) {
           paymentMethod,
           amountTendered: tendered,
           changeGiven: change,
+          wantsTaxInvoice: input.taxInvoiceRequested ?? false,
           offlineCreatedAt: input.offlineCreatedAt ?? null,
           syncedAt: isOffline ? new Date() : null,
           items: {

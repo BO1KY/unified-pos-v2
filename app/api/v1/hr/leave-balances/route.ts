@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { balanceFor, businessTimezone, localYmd, ownEmployee } from "../../../../../lib/hr";
 import { can } from "../../../../../lib/rbac";
@@ -11,7 +11,7 @@ export const GET = route(async (req) => {
   if (!/^\d{4}$/.test(year)) throw new ApiError(400, "Choose a year like 2026");
 
   let employees;
-  if (can.manageStaffRecords(session.role)) {
+  if (can.manageStaffRecords(session)) {
     employees = await prisma.employee.findMany({ where: { businessId: session.businessId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   } else {
     const own = await ownEmployee(session.businessId, session.sub);

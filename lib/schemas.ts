@@ -64,6 +64,7 @@ export const saleCreateSchema = z.object({
   payments: z.array(paymentSchema).min(1).max(10),
   cartDiscount: cents.optional(),
   cartDiscountPercent: percent.optional(),
+  taxInvoiceRequested: z.boolean().default(false),
   offlineCreatedAt: z.coerce.date().nullable().optional(),
   // Offline sales only: the cashier who was switched to on the till, and the receipt number
   // taken from the till's reserved block. The server checks both before using them.
@@ -177,14 +178,16 @@ export const userCreateSchema = z.object({
   name: z.string().min(1).max(100),
   email: z.string().email(),
   password: z.string().min(8),
-  role: z.enum(["ADMIN", "MANAGER", "CASHIER"]),
+  role: z.enum(["ADMIN", "MANAGER", "CASHIER"]).optional(),
   branchId: z.string(),
+  accessRoleId: z.string().optional(),
   pin: z.string().regex(/^\d{4,6}$/).optional(),
 });
 export const userUpdateSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   role: z.enum(["ADMIN", "MANAGER", "CASHIER"]).optional(),
   branchId: z.string().optional(),
+  accessRoleId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   password: z.string().min(8).optional(),
   pin: z.string().regex(/^\d{4,6}$/).optional(),

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -6,6 +6,7 @@ import { api } from "../../lib/api-client";
 import { brandVars, DEFAULT_BRAND } from "../../lib/color";
 import { BRAND_FONTS, RECEIPT_FONTS, type BrandFontKey, type ReceiptFontKey } from "../../lib/fonts";
 import { can } from "../../lib/rbac";
+import { DEFAULT_ROLE_PERMISSIONS, isPermission, PERMISSIONS, type PermissionKey } from "../../lib/permissions";
 import { Modal } from "../pos/Modal";
 import { Receipt, type ReceiptData } from "../pos/Receipt";
 import { btn, btnGhost, Card, input, Table, useAction } from "./shared";
@@ -13,8 +14,9 @@ import { useBackOffice } from "./BackOfficeShell";
 import { visibleModules } from "./nav";
 
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
-type User = { id: string; name: string; email: string; role: Role; isActive: boolean; branchId: string; hasPin: boolean };
+type User = { id: string; name: string; email: string; role: Role; roleName?: string; salesCode?: string | null; isActive: boolean; branchId: string; hasPin: boolean; accessRole?: { id: string; name: string; baseRole: Role; permissions: string[] } | null };
 type Branch = { id: string; name: string; code: string; address: string | null; phone: string | null };
+type RoleDefinition = { id: string; name: string; description: string | null; baseRole: Role; permissions: string[]; _count?: { users: number } };
 type Business = {
   id: string; name: string; taxId: string | null; currencySymbol: string; receiptHeader: string | null;
   receiptFooter: string | null; tagline: string | null; about: string | null; phone: string | null; email: string | null;
@@ -159,7 +161,7 @@ export function BusinessProfileSettings({ role }: { role: Role }) {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading company profile…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading company profileâ€¦</p>;
   }
 
   return (
@@ -181,7 +183,7 @@ export function BusinessProfileSettings({ role }: { role: Role }) {
             <label>
               Currency symbol
               <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={4} className={`${input} mt-1`} disabled={!isAdmin} />
-              <span className="text-xs text-muted">Used on the POS, receipts and the website, e.g. $, €, £, ₦.</span>
+              <span className="text-xs text-muted">Used on the POS, receipts and the website, e.g. $, â‚¬, Â£, â‚¦.</span>
             </label>
             <label>
               Default tax rate (%)
@@ -294,7 +296,7 @@ export function BranchesSettings({ role }: { role: Role }) {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading branches…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading branchesâ€¦</p>;
   }
 
   return (
@@ -307,7 +309,7 @@ export function BranchesSettings({ role }: { role: Role }) {
           <Card title="Branches">
             <Table
               head={["Name", "Code", "Address", "Phone"]}
-              rows={biz.branches.map((b) => [b.name, b.code, b.address ?? "—", b.phone ?? "—"])}
+              rows={biz.branches.map((b) => [b.name, b.code, b.address ?? "â€”", b.phone ?? "â€”"])}
             />
             <p className="mt-3 text-xs text-muted">
               Each staff member sells from their own branch. Admins and managers can see every branch or one branch on the
@@ -400,7 +402,7 @@ export function PosReceiptSettings({ role }: { role: Role }) {
     : null;
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading receipt settings…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading receipt settingsâ€¦</p>;
   }
 
   return (
@@ -489,7 +491,7 @@ export function InventorySettings({ role }: { role: Role }) {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading inventory settings…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading inventory settingsâ€¦</p>;
   }
 
   return (
@@ -547,7 +549,7 @@ export function SecuritySettings({ role }: { role: Role }) {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading security settings…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading security settingsâ€¦</p>;
   }
 
   return (
@@ -569,7 +571,7 @@ export function SecuritySettings({ role }: { role: Role }) {
             </span>
           </label>
           <p className="text-xs text-muted">
-            Sign-in passwords and user accounts are managed under Staff → User accounts. Session and role changes apply at
+            Sign-in passwords and user accounts are managed under Staff â†’ User accounts. Session and role changes apply at
             the next sign-in.
           </p>
           {isAdmin && <button type="button" onClick={save} className={btn}>Save security setting</button>}
@@ -579,38 +581,68 @@ export function SecuritySettings({ role }: { role: Role }) {
   );
 }
 
+type RoleOption = { value: string; label: string; baseRole?: Role };
+
+function roleOptions(custom: RoleDefinition[]): RoleOption[] {
+  return [
+    { value: "ADMIN", label: "Admin", baseRole: "ADMIN" },
+    { value: "MANAGER", label: "Manager", baseRole: "MANAGER" },
+    { value: "CASHIER", label: "Cashier", baseRole: "CASHIER" },
+    ...custom.map((r) => ({ value: `role:${r.id}`, label: `${r.name} (custom)`, baseRole: r.baseRole })),
+  ];
+}
+
 export function StaffAccountsSettings() {
   const [users, setUsers] = useState<User[]>([]);
   const [biz, setBiz] = useState<Business | null>(null);
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [editing, setEditing] = useState<User | null>(null);
   const { error, message, run } = useAction();
 
   async function load() {
-    const [list, b] = await Promise.all([api<User[]>("/api/v1/users"), api<Business>("/api/v1/business")]);
+    const [list, b, roleList] = await Promise.all([
+      api<User[]>("/api/v1/users"),
+      api<Business>("/api/v1/business"),
+      api<RoleDefinition[]>("/api/v1/roles"),
+    ]);
     setUsers(list);
     setBiz(b);
+    setRoles(roleList);
   }
 
   useEffect(() => {
     run(load);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const branchName = (id: string) => biz?.branches.find((b) => b.id === id)?.name ?? "—";
+  const roleMap = Object.fromEntries(roles.map((r) => [r.id, r]));
+  const options = roleOptions(roles);
+  const branchName = (id: string) => biz?.branches.find((b) => b.id === id)?.name ?? "\ufffd?\ufffd";
 
   async function createUser(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const f = new FormData(form);
+    const fd = new FormData(form);
+    const roleAccess = String(fd.get("roleAccess") ?? "");
+    let role: Role = "CASHIER";
+    let accessRoleId: string | undefined;
+    if (roleAccess.startsWith("role:")) {
+      const def = roleMap[roleAccess.slice(5)];
+      if (!def) throw new Error("Unknown role");
+      accessRoleId = def.id;
+      role = def.baseRole;
+    } else {
+      role = roleAccess as Role;
+    }
     const done = await run(async () => {
       await api("/api/v1/users", {
         body: {
-          name: String(f.get("name") ?? "").trim(),
-          email: String(f.get("email") ?? "").trim(),
-          password: String(f.get("password") ?? ""),
-          role: String(f.get("role") ?? "CASHIER"),
-          branchId: String(f.get("branchId") ?? ""),
-          pin: str(f.get("pin")) ?? undefined,
+          name: String(fd.get("name") ?? "").trim(),
+          email: String(fd.get("email") ?? "").trim(),
+          password: String(fd.get("password") ?? ""),
+          role,
+          accessRoleId,
+          branchId: String(fd.get("branchId") ?? ""),
+          pin: str(fd.get("pin")) ?? undefined,
         },
       });
       await load();
@@ -620,7 +652,7 @@ export function StaffAccountsSettings() {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading user accounts…</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading user accounts\ufffd\ufffd</p>;
   }
 
   return (
@@ -631,13 +663,14 @@ export function StaffAccountsSettings() {
         <div className="xl:col-span-2">
           <Card title="User accounts">
             <Table
-              head={["Name", "Email", "Role", "Branch", "PIN", "Active", ""]}
+              head={["Name", "Email", "Role", "Sales code", "Branch", "PIN", "Active", ""]}
               rows={users.map((u) => [
                 u.name,
                 u.email,
-                u.role.toLowerCase(),
+                u.roleName ?? u.role,
+                u.salesCode ?? "\ufffd\ufffd",
                 branchName(u.branchId),
-                u.hasPin ? "Set" : "—",
+                u.hasPin ? "Set" : "\ufffd?\ufffd",
                 u.isActive ? "Yes" : "No",
                 <button key="edit" onClick={() => setEditing(u)} className={btnGhost}>Edit</button>,
               ])}
@@ -653,11 +686,16 @@ export function StaffAccountsSettings() {
             <input name="name" required placeholder="Full name" className={input} aria-label="Full name" />
             <input name="email" type="email" required placeholder="Email (used to sign in)" className={input} aria-label="Email" />
             <input name="password" type="password" required minLength={8} placeholder="Password (8+ characters)" className={input} aria-label="Password" />
-            <select name="role" className={input} defaultValue="CASHIER" aria-label="Role">
-              <option value="CASHIER">Cashier</option>
-              <option value="MANAGER">Manager</option>
-              <option value="ADMIN">Admin</option>
-            </select>
+            <label>
+              Role or custom access role
+              <select name="roleAccess" required className={input} defaultValue="CASHIER" aria-label="Role">
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <select name="branchId" className={input} defaultValue={biz.branches[0]?.id} aria-label="Branch">
               {biz.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
@@ -671,37 +709,39 @@ export function StaffAccountsSettings() {
         <UserEditModal
           user={editing}
           branches={biz.branches}
+          roles={roles}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            run(load, "Staff account updated");
-          }}
+          onSaved={() => { setEditing(null); run(load, "Staff account updated"); }}
         />
       )}
     </div>
   );
 }
 
-function UserEditModal({ user, branches, onSaved, onClose }: { user: User; branches: Branch[]; onSaved: () => void; onClose: () => void }) {
+export function UserEditModal({ user, branches, roles, onSaved, onClose }: { user: User; branches: Branch[]; roles: RoleDefinition[]; onSaved: () => void; onClose: () => void }) {
+  const current = user.accessRole;
   const [form, setForm] = useState({
     name: user.name,
-    role: user.role as Role,
+    role: current?.baseRole ?? user.role,
     branchId: user.branchId,
     isActive: user.isActive,
     password: "",
     pin: "",
+    accessRoleId: current?.id ?? null,
   });
+  const roleMap = Object.fromEntries(roles.map((r) => [r.id, r]));
+  const options = roleOptions(roles);
   const { error, run } = useAction();
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     await run(async () => {
-      // Only send password and PIN when they were typed, so saving other fields leaves them alone.
       const body: Record<string, unknown> = {
         name: form.name.trim(),
         role: form.role,
         branchId: form.branchId,
         isActive: form.isActive,
+        accessRoleId: form.accessRoleId || undefined,
       };
       if (form.password) body.password = form.password;
       if (form.pin) body.pin = form.pin;
@@ -714,14 +754,18 @@ function UserEditModal({ user, branches, onSaved, onClose }: { user: User; branc
     <Modal title={`Edit ${user.name}`} onClose={onClose}>
       <form onSubmit={save} className="grid gap-3 text-sm">
         <p className="text-muted">Sign-in email: {user.email}</p>
+        <p className="text-muted">Sales code: {user.salesCode ?? "\ufffd\ufffd"}</p>
         <label>Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${input} mt-1`} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label>
             Role
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })} className={`${input} mt-1`}>
-              <option value="CASHIER">Cashier</option>
-              <option value="MANAGER">Manager</option>
-              <option value="ADMIN">Admin</option>
+            <select value={form.role} onChange={(e) => {
+              const selected = options.find((o) => o.value === e.target.value);
+              setForm((prev) => ({ ...prev, role: selected?.baseRole ?? (e.target.value as Role), accessRoleId: selected?.value.startsWith("role:") ? selected.value.slice(5) : null }));
+            }} className={`${input} mt-1`}>
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -730,85 +774,170 @@ function UserEditModal({ user, branches, onSaved, onClose }: { user: User; branc
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
-        </div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
-          Account is active (can sign in)
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            Reset password
-            <input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Leave blank to keep" className={`${input} mt-1`} />
+          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
+            Account is active (can sign in)
           </label>
-          <label>
-            Set till PIN
-            <input inputMode="numeric" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder={user.hasPin ? "PIN is set; enter to change" : "4-6 digits"} className={`${input} mt-1`} />
-          </label>
-        </div>
-        <p className="text-xs text-muted">You cannot deactivate or demote your own account. A PIN can be changed but not removed.</p>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={btnGhost}>Cancel</button>
-          <button className={btn}>Save</button>
-        </div>
-      </form>
-    </Modal>
+          <div className="grid grid-cols-2 gap-3">
+            <label>
+              Reset password
+              <input type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Leave blank to keep" className={`${input} mt-1`} />
+            </label>
+            <label>
+              Set till PIN
+              <input inputMode="numeric" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder={user.hasPin ? "PIN is set; enter to change" : "4-6 digits"} className={`${input} mt-1`} />
+            </label>
+          </div>
+          <p className="text-xs text-muted">You cannot deactivate or demote your own account. A PIN can be changed but not removed.</p>
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={btnGhost}>Cancel</button>
+            <button className={btn}>Save</button>
+          </div>
+        </form>
+      </Modal>
   );
-}
-
-const CAPABILITIES: { label: string; check: (role: Role) => boolean }[] = [
-  { label: "Sell at the till, take cash and open customer receipts", check: () => true },
-  { label: "See cost prices and profit reports", check: can.seeCostPrice },
-  { label: "Create and edit products, categories and prices", check: can.manageProducts },
-  { label: "Adjust stock, run stocktakes and transfer stock", check: can.adjustStock },
-  { label: "Raise and receive purchase orders", check: can.managePurchasing },
-  { label: "Record business expenses", check: can.recordExpenses },
-  { label: "Remove an expense", check: (role) => role === "ADMIN" },
-  { label: "Refund or void a completed sale", check: can.refundOrVoid },
-  { label: "Manage customers, credit and the CRM pipeline", check: can.manageCrm },
-  { label: "Post journal entries and view financial reports", check: can.manageAccounts },
-  { label: "Manage projects and tasks", check: can.manageProjects },
-  { label: "Manage staff records and approve leave", check: can.manageStaffRecords },
-  { label: "Manage user accounts and sign-in access", check: can.manageUsers },
-  { label: "Change business-wide settings", check: can.manageBusiness },
+}const BUILT_IN_ROLES: { key: Role; label: string; permissions: PermissionKey[] }[] = [
+  { key: "ADMIN", label: "Admin", permissions: DEFAULT_ROLE_PERMISSIONS.ADMIN },
+  { key: "MANAGER", label: "Manager", permissions: DEFAULT_ROLE_PERMISSIONS.MANAGER },
+  { key: "CASHIER", label: "Cashier", permissions: DEFAULT_ROLE_PERMISSIONS.CASHIER },
 ];
 
-// Read-only reference. The table is generated from the same permission map the API uses, so it
-// cannot drift from what the server actually allows.
-export function RolesAndPermissions({ role }: { role: Role }) {
-  const roles: { key: Role; label: string }[] = [
-    { key: "ADMIN", label: "Admin" },
-    { key: "MANAGER", label: "Manager" },
-    { key: "CASHIER", label: "Cashier" },
-  ];
+function permissionBadge(key: PermissionKey) {
+  const p = PERMISSIONS.find((x) => x.key === key);
+  return <span key={key} className="inline-flex items-center rounded-control border border-line-strong px-2 py-0.5 text-xs">{p?.label ?? key}</span>;
+}
+
+function togglePermission(permissions: string[], key: PermissionKey): string[] {
+  return permissions.includes(key) ? permissions.filter((x) => x !== key) : [...permissions, key];
+}
+
+export function RolesAndPermissions() {
+  const { me } = useBackOffice();
+  const admin = can.manageUsers(me);
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: "", description: "", baseRole: "CASHIER" as Role, permissions: [] as string[] });
+  const { run } = useAction();
+  const [saveError, setSaveError] = useState("");
+
+  async function load() {
+    setRoles(await api<RoleDefinition[]>("/api/v1/roles"));
+  }
+
+  useEffect(() => { load(); }, []);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaveError("");
+    const done = await run(async () => {
+      const payload = {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        baseRole: form.baseRole,
+        permissions: [...new Set(form.permissions.filter(isPermission))],
+      };
+      if (editingId) {
+        await api(`/api/v1/roles/${editingId}`, { method: "PATCH", body: payload });
+      } else {
+        await api("/api/v1/roles", { method: "POST", body: payload });
+      }
+      setEditingId(null);
+      setForm({ name: "", description: "", baseRole: "CASHIER", permissions: [] });
+      await load();
+      return true;
+    }, editingId ? "Role updated" : "Role created");
+    if (!done) setSaveError("Could not save role");
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm("Delete this role? Users assigned to it must be moved to another role first.")) return;
+    const done = await run(async () => {
+      await api(`/api/v1/roles/${id}`, { method: "DELETE" });
+      await load();
+      return true;
+    }, "Role deleted");
+    if (!done) setSaveError("Could not delete role: it may be assigned to users");
+  }
+
+  const allPermissions = PERMISSIONS.reduce<Record<string, PermissionKey[]>>((map, p) => {
+    (map[p.group] ??= []).push(p.key);
+    return map;
+  }, {} as Record<string, PermissionKey[]>);
 
   return (
     <div className="space-y-4">
       <Card title="Roles & permissions">
         <p className="max-w-3xl text-sm text-muted">
-          Roles are fixed. To change what a person can do, change their role under{" "}
-          {can.manageUsers(role) ? (
-            <><Link href="/app/back-office/staff/accounts" className="text-brand underline">User accounts</Link>.</>
-          ) : (
-            "the User accounts page (administrators only)."
-          )}{" "}
-          Cashiers work from their assigned branch; managers and admins can view more than one branch on reports and
-          records. This table is generated from the server&apos;s permission map, so it matches what the API enforces.
+          Administrators can create custom roles such as Staff, Manager, Driver or Accountant and choose exactly
+          what each role can do. Built-in roles cannot be edited or deleted. Changes apply to the API, so they are
+          enforced on every request.
         </p>
-        <div className="mt-4">
+        {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <button type="button" onClick={() => { setEditingId(null); setForm({ name: "", description: "", baseRole: "CASHIER", permissions: [] }); setOpen(true); }} disabled={!admin} className={btn}>Create role</button>
+          <a href="/app/back-office/staff/accounts" className={btnGhost}>Manage user accounts</a>
+        </div>
+        <div className="overflow-x-auto">
           <Table
-            head={["Capability", ...roles.map((r) => r.label)]}
-            rows={CAPABILITIES.map((c) => [
-              c.label,
-              ...roles.map((r) => (c.check(r.key) ? "Yes" : "—")),
-            ])}
+            head={["Role", "Base access", "Permissions", "Type", ""]}
+            rows={[
+              ...BUILT_IN_ROLES.map((r) => [r.label, r.key, (r.permissions as PermissionKey[]).map(permissionBadge).join(""), "Built-in", null]),
+              ...roles.map((r) => [
+                r.name,
+                r.baseRole,
+                (r.permissions as PermissionKey[]).map(permissionBadge).join(""),
+                "Custom",
+                <span key="actions" className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => { setEditingId(r.id); setForm({ name: r.name, description: r.description ?? "", baseRole: r.baseRole, permissions: r.permissions }); setOpen(true); }} disabled={!admin} className="text-brand underline">Edit</button>
+                  <button type="button" onClick={() => remove(r.id)} disabled={!admin} className="text-danger underline">Delete</button>
+                </span>,
+              ]),
+            ]}
           />
         </div>
-        <p className="mt-3 text-xs text-muted">
-          Managers can use this page as a reference and can manage staff records, but only admins can change user
-          accounts, roles, branches and business settings.
-        </p>
       </Card>
+
+      {open && (
+        <Modal title={editingId ? "Edit role" : "Create role"} onClose={() => { setOpen(false); setEditingId(null); }}>
+          <form onSubmit={save} className="grid gap-3 text-sm">
+          <label>Role name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${input} mt-1`} /></label>
+          <label>Description<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional" className={`${input} mt-1`} /></label>
+          <label>
+            Base access level
+            <select value={form.baseRole} onChange={(e) => setForm({ ...form, baseRole: e.target.value as Role })} className={`${input} mt-1`}>
+              <option value="CASHIER">Cashier</option>
+              <option value="MANAGER">Manager</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {Object.entries(allPermissions).map(([group, keys]) => (
+              <div key={group} className="border border-line-strong rounded-control p-3">
+                <div className="text-xs font-semibold text-muted mb-2">{group}</div>
+                {keys.map((key) => {
+                  const p = PERMISSIONS.find((x) => x.key === key)!;
+                  const checked = form.permissions.includes(key);
+                  return (
+                    <label key={key} className="flex items-start gap-2">
+                      <input type="checkbox" checked={checked} onChange={() => setForm({ ...form, permissions: togglePermission(form.permissions, key) })} className="mt-0.5" />
+                      <span className="text-sm">{p.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => { setOpen(false); setEditingId(null); }} className={btnGhost}>Cancel</button>
+            <button disabled={!admin || form.name.trim().length < 2} className={btn}>{editingId ? "Save role" : "Create role"}</button>
+          </div>
+        </form>
+      </Modal>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../../lib/db";
+﻿import { prisma } from "../../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../../lib/http";
 import { mailTestSchema } from "../../../../../../lib/schemas";
 import { mailConfigured, MailError, sendMail } from "../../../../../../lib/mail";
@@ -7,7 +7,7 @@ import { can } from "../../../../../../lib/rbac";
 // Sends a test message so the admin can confirm the SMTP settings work before relying on them.
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageBusiness(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageBusiness(session)) throw new ApiError(403, "Forbidden");
   const body = mailTestSchema.parse(await readJson(req));
   const business = await prisma.business.findFirstOrThrow({
     orderBy: { createdAt: "asc" },

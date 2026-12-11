@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+﻿import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { NAV_MODULES, moduleHome, visibleModules } from "../components/back-office/nav";
 import { canAccessBackOfficePath } from "../lib/back-office-access";
@@ -23,6 +23,7 @@ function pageFor(href: string) {
 
 // 1. Every nav destination has a real route page, and each section points somewhere distinct.
 const navHrefs = new Set<string>();
+const externalHrefs = new Set<string>();
 const moduleHrefs = new Set<string>();
 const sectionHrefs = new Set<string>();
 for (const module of NAV_MODULES) {
@@ -31,6 +32,10 @@ for (const module of NAV_MODULES) {
   moduleHrefs.add(module.href);
   navHrefs.add(module.href);
   for (const section of module.sections) {
+    if (section.external) {
+      externalHrefs.add(section.href);
+      continue;
+    }
     check(section.href.startsWith("/app/back-office"), `Section ${section.label} has an off-site href: ${section.href}`);
     check(!sectionHrefs.has(section.href), `Duplicate section destination: ${section.href}`);
     sectionHrefs.add(section.href);
@@ -42,6 +47,11 @@ for (const href of navHrefs) {
   const file = pageFor(href);
   check(existsSync(file), `No page file for ${href} (expected ${path.relative(ROOT, file)})`);
 }
+
+check(
+  [...externalHrefs].every((href) => href.startsWith("/app/pos")),
+  "External nav links should point to the till only",
+);
 
 check(moduleHrefs.size === NAV_MODULES.length, "Two modules share the same landing page");
 
@@ -95,7 +105,11 @@ const expect: Record<Role, { modules: string[]; denied: string[] }> = {
   },
   MANAGER: {
     modules: ["overview", "sales", "inventory", "purchasing", "customers", "accounting", "reports", "projects", "staff", "settings"],
-    denied: ["/app/back-office/staff/accounts", "/app/back-office/settings/notifications"],
+    denied: [
+      "/app/back-office/staff/accounts",
+      "/app/back-office/settings/notifications",
+      "/app/back-office/accounting/payroll",
+    ],
   },
   CASHIER: {
     modules: ["overview", "sales", "inventory", "staff"],
@@ -115,6 +129,7 @@ const expect: Record<Role, { modules: string[]; denied: string[] }> = {
       "/app/back-office/staff/roles",
       "/app/back-office/staff/accounts",
       "/app/back-office/settings",
+      "/app/back-office/accounting/payroll",
     ],
   },
 };
@@ -150,6 +165,7 @@ const SCREEN_FOR: Record<string, string> = {
   "/app/back-office/accounting/accounts": "ChartOfAccountsScreen",
   "/app/back-office/accounting/reports": "FinancialReportsScreen",
   "/app/back-office/accounting/expenses": "ExpensesScreen",
+  "/app/back-office/accounting/payroll": "PayrollScreen",
   "/app/back-office/reports": "ReportsScreen",
   "/app/back-office/projects": "ProjectsScreen",
   "/app/back-office/staff/directory": "StaffDirectoryScreen",

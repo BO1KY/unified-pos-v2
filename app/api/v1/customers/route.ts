@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { customerCreateSchema } from "../../../../lib/schemas";
 import { can } from "../../../../lib/rbac";
@@ -25,7 +25,7 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageCustomers(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCustomers(session)) throw new ApiError(403, "Forbidden");
   const body = customerCreateSchema.parse(await readJson(req));
   const discountKind = body.discountKind ?? null;
   const discountValue = discountKind ? (body.discountValue ?? 0) : 0;

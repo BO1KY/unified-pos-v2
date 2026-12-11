@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+﻿import type { Prisma } from "@prisma/client";
 import { ApiError } from "./http";
 import { can } from "./rbac";
 import type { Session } from "./auth";
@@ -6,7 +6,7 @@ import type { Tx } from "./stock";
 
 // Purchasing, stocktakes and transfers change stock and cost, so they follow the stock permission.
 export function requireStockManager(session: Session) {
-  if (!can.adjustStock(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.adjustStock(session)) throw new ApiError(403, "Forbidden");
 }
 
 export const purchaseOrderInclude = {

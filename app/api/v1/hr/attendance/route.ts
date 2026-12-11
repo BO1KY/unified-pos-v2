@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../lib/db";
+﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { ownEmployee } from "../../../../../lib/hr";
 import { dayRange } from "../../../../../lib/accounting";
@@ -15,7 +15,7 @@ export const GET = route(async (req) => {
   if (!from || !to) throw new ApiError(400, "Choose a from and to date");
   if (from > to) throw new ApiError(400, "The from date is after the to date");
 
-  const manager = can.manageStaffRecords(session.role);
+  const manager = can.manageStaffRecords(session);
   let employeeId: string | undefined;
   if (manager) {
     employeeId = p.get("employeeId") ?? undefined;

@@ -409,7 +409,7 @@ export function PosTerminal() {
     setModal("pay");
   }
 
-  async function completeSale(payments: PaymentLine[]) {
+  async function completeSale(payments: PaymentLine[], wantsTaxInvoice: boolean) {
     if (!shift || !business) return;
     setBusy(true);
     const clientSaleUuid = crypto.randomUUID();
@@ -421,6 +421,7 @@ export function PosTerminal() {
       payments,
       cartDiscount,
       cartDiscountPercent,
+      taxInvoiceRequested: wantsTaxInvoice,
       quoteId: loadedQuote?.id ?? null,
     };
     // Offline the server cannot look up the customer's discount, so the till sends the discounts it charged.
@@ -449,6 +450,7 @@ export function PosTerminal() {
     try {
       const sale = await api<{ id: string; receiptNumber: string }>("/api/v1/sales", { body });
       setReceipt({ ...baseReceipt, receiptNumber: sale.receiptNumber, saleId: sale.id });
+      if (wantsTaxInvoice) await printInvoice(sale.id);
       if (business.receiptAutoPrint) window.setTimeout(() => window.print(), 300);
     } catch (err) {
       if (err instanceof NetworkError) {
@@ -547,6 +549,7 @@ export function PosTerminal() {
           </button>
           <button onClick={() => setModal("switch")} disabled={!online && !offlineSwitchReady} className="rounded bg-card/15 px-3 py-1.5 disabled:opacity-40">Switch cashier</button>
           <a href="/app/back-office" className="rounded bg-card/15 px-3 py-1.5 underline-offset-2 hover:underline">Back office</a>
+          <a href="/app/profile" className="rounded bg-card/15 px-3 py-1.5 underline-offset-2 hover:underline">Profile</a>
           {shift ? (
             <>
               <button
@@ -598,7 +601,7 @@ export function PosTerminal() {
               disabled={Boolean(loadedQuote)}
               className="min-w-0 flex-1 rounded-lg border border-line-strong px-2 py-1.5 disabled:bg-card-2"
             >
-              <option value="">Walk-in</option>
+              <option value="">Cash customer</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}{discountLabel(c, business?.currencySymbol)}</option>
               ))}
@@ -727,7 +730,7 @@ export function PosTerminal() {
         <XReportModal currency={business?.currencySymbol ?? "$"} onClose={() => setModal(null)} />
       )}
       {modal === "pay" && (
-        <PaymentModal total={totals.total} currency={business?.currencySymbol ?? "$"} customer={customer} busy={busy} onClose={() => setModal(null)} onConfirm={completeSale} />
+        <PaymentModal total={totals.total} currency={business?.currencySymbol ?? "$"} customer={customer} online={online} busy={busy} onClose={() => setModal(null)} onConfirm={(payments, wantsTaxInvoice) => completeSale(payments, wantsTaxInvoice)} />
       )}
       {modal === "discount" && (
         <DiscountModal
@@ -778,7 +781,7 @@ export function PosTerminal() {
       {modal === "quote" && (
         <Modal title="Save as quote" onClose={() => setModal(null)}>
           <p className="mb-3 text-sm text-muted">A quote holds these prices and does not move stock. It is sold later from the Quotes list.</p>
-          <p className="mb-3 text-sm">Customer: <span className="font-semibold">{customer?.name ?? "Walk-in"}</span> <span className="text-muted">(change it on the order)</span></p>
+                <p className="mb-3 text-sm">Customer: <span className="font-semibold">{customer?.name ?? "Cash customer"}</span> <span className="text-muted">(change it on the order)</span></p>
           <label className="mb-1 block text-sm">
             <span className="mb-1 block font-medium">Notes (optional)</span>
             <textarea value={quoteNotes} onChange={(e) => setQuoteNotes(e.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border border-line-strong px-3 py-2" />
@@ -798,7 +801,7 @@ export function PosTerminal() {
                       {q.number} <span className="ml-2 rounded bg-card-2 px-2 py-0.5 text-xs font-medium">{q.status}</span>
                     </div>
                     <div className="truncate text-xs text-muted">
-                      {new Date(q.createdAt).toLocaleString()} · {q.customer?.name ?? "Walk-in"} · {q.lines.length} line(s)
+                      {new Date(q.createdAt).toLocaleString()} · {q.customer?.name ?? "Cash customer"} · {q.lines.length} line(s)
                     </div>
                   </div>
                   <div className="font-semibold">{formatMoney(q.grandTotal, business?.currencySymbol)}</div>

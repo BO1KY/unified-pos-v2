@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "crypto";
 import type { NextResponse } from "next/server";
 import type { User } from "@prisma/client";
 import { prisma } from "./db";
+import { effectivePermissions } from "./permissions";
 import {
   signSession,
   SESSION_COOKIE,
@@ -10,6 +11,12 @@ import {
   accessCookieOptions,
   refreshCookieOptions,
 } from "./auth";
+
+export type SessionUser = Pick<User, "id" | "name" | "role" | "businessId" | "branchId" | "salesCode"> & {
+  accessRole?: { name: string; permissions: string[] } | null;
+};
+
+export { REFRESH_COOKIE };
 
 const hashToken = (raw: string) => createHash("sha256").update(raw).digest("hex");
 
@@ -37,7 +44,7 @@ export async function revokeRefreshToken(raw: string | undefined) {
 // cashiers cannot keep using the previous identity's refresh token.
 export async function issueSession(
   res: NextResponse,
-  user: Pick<User, "id" | "name" | "role" | "businessId" | "branchId">,
+  user: SessionUser,
   previousRefresh?: string,
 ) {
   await revokeRefreshToken(previousRefresh);
@@ -45,6 +52,9 @@ export async function issueSession(
     sub: user.id,
     name: user.name,
     role: user.role,
+    roleName: user.accessRole?.name,
+    permissions: effectivePermissions(user.role, user.accessRole?.permissions),
+    salesCode: user.salesCode ?? null,
     businessId: user.businessId,
     branchId: user.branchId,
   });
@@ -55,10 +65,10 @@ export async function issueSession(
 }
 
 // Atomically claims a refresh token. Only one caller can win; the loser gets null.
-export async function rotateRefreshToken(raw: string): Promise<User | null> {
+export async function rotateRefreshToken(raw: string): Promise<SessionUser | null> {
   const row = await prisma.refreshToken.findUnique({
     where: { tokenHash: hashToken(raw) },
-    include: { user: true },
+    include: { user: { include: { accessRole: { select: { name: true, permissions: true } } } } },
   });
   if (!row || row.revokedAt || row.expiresAt < new Date() || !row.user.isActive) return null;
   const claimed = await prisma.refreshToken.updateMany({

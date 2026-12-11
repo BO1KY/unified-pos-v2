@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ok, requireSession, route } from "../../../../lib/http";
 import { buildSalesReport } from "../../../../lib/reporting";
 import { currentOpenShift } from "../../../../lib/sales";
@@ -22,7 +22,7 @@ export const GET = route(async () => {
     todayRevenue: report.totals.takings,
     todayRevenueExTax: report.totals.revenueExTax,
     // Gross profit is cost-based, so it goes only to roles that may see profit reports; others get null.
-    todayGrossProfit: can.seeProfitReports(session.role) ? report.totals.grossProfit : null,
+    todayGrossProfit: can.seeProfitReports(session) ? report.totals.grossProfit : null,
     transactionCount: report.totals.transactions,
     topProducts: report.products.slice(0, 5).map((p) => ({ name: p.name, quantity: p.quantity })),
     lowStock: stock

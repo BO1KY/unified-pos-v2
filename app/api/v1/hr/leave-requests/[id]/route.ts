@@ -1,4 +1,4 @@
-import { prisma } from "../../../../../../lib/db";
+﻿import { prisma } from "../../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../../lib/http";
 import { assertNoOverlap, balanceFor, leaveDecisionSchema, ownEmployee } from "../../../../../../lib/hr";
 import { can } from "../../../../../../lib/rbac";
@@ -13,7 +13,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   const body = leaveDecisionSchema.parse(await readJson(req));
   const request = await prisma.leaveRequest.findFirst({ where: { id, businessId: session.businessId } });
   if (!request) throw new ApiError(404, "Leave request not found");
-  const manager = can.manageStaffRecords(session.role);
+  const manager = can.manageStaffRecords(session);
   const decidedAt = new Date();
 
   if (body.decision === "CANCEL") {

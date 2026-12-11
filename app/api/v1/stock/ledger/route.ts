@@ -1,11 +1,11 @@
-import type { MovementType } from "@prisma/client";
+﻿import type { MovementType } from "@prisma/client";
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { can } from "../../../../../lib/rbac";
 
 export const GET = route(async (req) => {
   const session = await requireSession();
-  if (!can.adjustStock(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.adjustStock(session)) throw new ApiError(403, "Forbidden");
   const p = new URL(req.url).searchParams;
   const from = p.get("from");
   const to = p.get("to");

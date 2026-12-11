@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+﻿import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { can } from "../../../../../lib/rbac";
@@ -8,7 +8,7 @@ import { activityCreateSchema, assertBusinessUser } from "../../../../../lib/crm
 // ?scope=overdue lists open activities whose due time has passed.
 export const GET = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const scope = new URL(req.url).searchParams.get("scope") ?? "open";
   const where: Prisma.ActivityWhereInput = {
     businessId: session.businessId,
@@ -30,7 +30,7 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageCrm(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageCrm(session)) throw new ApiError(403, "Forbidden");
   const body = activityCreateSchema.parse(await readJson(req));
   const lead = await prisma.lead.findFirst({ where: { id: body.leadId, businessId: session.businessId }, select: { id: true } });
   if (!lead) throw new ApiError(404, "Lead not found");

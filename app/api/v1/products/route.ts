@@ -1,4 +1,4 @@
-import { prisma } from "../../../../lib/db";
+﻿import { prisma } from "../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { productCreateSchema } from "../../../../lib/schemas";
 import { productDto } from "../../../../lib/dto";
@@ -29,7 +29,7 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const session = await requireSession();
-  if (!can.manageProducts(session.role)) throw new ApiError(403, "Forbidden");
+  if (!can.manageProducts(session)) throw new ApiError(403, "Forbidden");
   const body = productCreateSchema.parse(await readJson(req));
   const product = await prisma.product.create({ data: { ...body, businessId: session.businessId } });
   return ok(productDto(product, session.role), 201);

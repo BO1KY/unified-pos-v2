@@ -11,6 +11,7 @@ import { Ledger } from "./Ledger";
 import { Parties } from "./Parties";
 import { Projects } from "./Projects";
 import { Purchasing } from "./Purchasing";
+import { Payroll } from "./Payroll";
 import { ReportsPanel, ShiftsPanel } from "./ReportsPanel";
 import { SalesPanel } from "./SalesPanel";
 import {
@@ -96,6 +97,10 @@ export function FinancialReportsScreen() {
   return <Accounting view="reports" />;
 }
 
+export function PayrollScreen() {
+  return <Payroll />;
+}
+
 export function ExpensesScreen() {
   const { me } = useBackOffice();
   return <Expenses role={me.role} />;
@@ -126,8 +131,7 @@ export function LeaveScreen() {
 }
 
 export function RolesScreen() {
-  const { me } = useBackOffice();
-  return <RolesAndPermissions role={me.role} />;
+  return <RolesAndPermissions />;
 }
 
 export function StaffAccountsScreen() {

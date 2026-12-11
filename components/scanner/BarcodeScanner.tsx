@@ -28,11 +28,12 @@ export function cameraAvailable(): boolean {
   return typeof window !== "undefined" && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 }
 
-// True on touch devices with a camera. Phones and tablets get the camera button; desktops type or use a scanner.
+// True on any secure page with a camera. Laptops and desktops can use a webcam as a barcode scanner
+// alongside a physical USB scanner; phones and tablets use the camera too.
 export function useCameraButton(): boolean {
   const [show, setShow] = useState(false);
   useEffect(() => {
-    setShow(cameraAvailable() && window.matchMedia("(pointer: coarse)").matches);
+    setShow(cameraAvailable());
   }, []);
   return show;
 }
