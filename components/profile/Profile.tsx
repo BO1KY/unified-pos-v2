@@ -10,6 +10,11 @@ type Profile = {
   branchId: string; employee: { id: string; name: string; jobTitle: string | null; salary: number; isActive: boolean } | null;
   recentSales: { id: string; receiptNumber: string; grandTotal: number; paymentMethod: string; createdAt: string; status: string }[];
 };
+type SalesSummary = {
+  year: number; month: number | null; total: number;
+  sales: { id: string; receiptNumber: string; grandTotal: number; paymentMethod: string; createdAt: string; status: string }[];
+  months: { month: string; total: number; count: number }[];
+};
 type Me = { employee: { id: string; name: string } | null; attendance: { checkIn: string; checkOut: string | null } | null };
 type LeaveRequest = { id: string; startDate: string; endDate: string; days: number; reason: string | null; status: string; leaveType: { name: string } };
 type Balance = { employeeName: string; leaveTypeName: string; allowance: number; taken: number; pending: number; remaining: number };
@@ -19,6 +24,9 @@ const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { 
 
 export function Profile() {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [summary, setSummary] = useState<SalesSummary | null>(null);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [month, setMonth] = useState<number | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [balances, setBalances] = useState<Balance[]>([]);
@@ -37,6 +45,7 @@ export function Profile() {
     setProfile(p);
     setMe(m);
     setCurrency(biz.currencySymbol || "$");
+    await loadSummary();
     try {
       const [r, b] = await Promise.all([
         api<LeaveRequest[]>("/api/v1/hr/leave-requests"),
@@ -50,7 +59,14 @@ export function Profile() {
     }
   }
 
+  async function loadSummary() {
+    if (!profile) return;
+    const s = await api<SalesSummary>(`/api/v1/profile/sales-summary?year=${year}&${month !== null ? `month=${month}` : ""}`);
+    setSummary(s);
+  }
+
   useEffect(() => { run(load); }, []);
+  useEffect(() => { loadSummary(); }, [year, month]);
 
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
@@ -64,10 +80,11 @@ export function Profile() {
     }
   }
 
-  if (!profile) return <p className="text-sm text-muted">Loading profile�?�</p>;
+  if (!profile) return <p className="text-sm text-muted">Loading profile…</p>;
 
-  const sales = profile.recentSales.slice(0, 10);
+  const sales = summary?.sales ?? profile.recentSales.slice(0, 10);
   const ownBalances = balances.filter((b) => b.employeeName === profile.employee?.name);
+  const selectedMonth = month !== null ? summary?.months.find((m) => m.month === `${year}-${String(month).padStart(2, "0")}`) : null;
 
   return (
     <div className="space-y-6">
@@ -89,6 +106,49 @@ export function Profile() {
             <p className="text-xs text-muted">Sales code</p>
             <p className="font-semibold text-[var(--brand)]">{profile.salesCode ?? "\u2014"}</p>
           </div>
+        </div>
+
+        {summary && (
+          <div className="col-span-4 mt-4 grid gap-3 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted">Sales this year</p>
+              <p className="font-semibold">{formatMoney(summary.total, currency)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Sales this month</p>
+              <p className="font-semibold">{formatMoney(selectedMonth?.total ?? 0, currency)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Sales this month</p>
+              <p className="font-semibold">{selectedMonth?.count ?? 0} sale(s)</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Months with sales</p>
+              <p className="font-semibold">{summary.months.length}</p>
+            </div>
+          </div>
+        )}
+
+        <div className="col-span-4 mt-3 grid gap-3 sm:grid-cols-3">
+          <label>
+            <span className="mb-1 block text-sm text-muted">Year</span>
+            <select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className={input}>
+              {[...Array(11).keys()].map((offset) => {
+                const y = new Date().getFullYear() - 5 + offset;
+                return <option key={y} value={String(y)}>{y}</option>;
+              })}
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-sm text-muted">Month</span>
+            <select value={month === null ? "" : String(month)} onChange={(e) => setMonth(e.target.value === "" ? null : Number(e.target.value))} className={input}>
+              <option value="">All months</option>
+              {[...Array(12).keys()].map((m) => (
+                <option key={m + 1} value={String(m + 1)}>{new Date(2000, m).toLocaleString(undefined, { month: "long" })}</option>
+              ))}
+            </select>
+          </label>
+          <button onClick={loadSummary} className={btn}>Refresh sales</button>
         </div>
         {profile.employee && (
           <div className="mt-4 grid gap-4 sm:grid-cols-4">

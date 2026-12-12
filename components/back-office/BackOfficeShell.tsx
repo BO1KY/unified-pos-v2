@@ -34,7 +34,17 @@ import {
 import { setDefaultCurrency, btnGhost } from "./shared";
 
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
-type Me = { id: string; name: string; email?: string; role: Role; roleName?: string; permissions?: string[]; salesCode?: string | null };
+type Me = {
+  id: string;
+  name: string;
+  email?: string;
+  role: Role;
+  roleName?: string;
+  permissions?: string[];
+  salesCode?: string | null;
+  isHeadOffice?: boolean;
+  branch?: { id: string; name: string; code: string } | null;
+};
 type Business = { currencySymbol: string };
 
 type BackOfficeContextValue = { me: Me; currency: string };
@@ -214,7 +224,7 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
         </main>
       );
     }
-    return <div className="p-8 text-muted">Loadingâ€¦</div>;
+    return <div className="p-8 text-muted">Loading…</div>;
   }
 
   const allowed = canAccessBackOfficePath(me, pathname);
@@ -257,6 +267,11 @@ export function BackOfficeShell({ children }: { children: React.ReactNode }) {
                 ))}
               </nav>
               <h1 className="min-w-0 truncate font-display text-xl text-ink">{label.title}</h1>
+              {me.branch && (
+                <span className="hidden shrink-0 rounded-control border border-line bg-card-2 px-2 py-1 text-xs font-medium text-muted lg:inline">
+                  {me.branch.name} · {me.branch.code}
+                </span>
+              )}
             </div>
             <Link href="/app/profile" className="hidden text-sm text-muted hover:text-ink sm:inline">
               {me.name} · {me.roleName ?? me.role.toLowerCase()}

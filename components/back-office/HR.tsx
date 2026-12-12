@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api-client";
-import { btn, btnGhost, Card, input, Segmented, Table } from "./shared";
+import { btn, btnGhost, Card, input, Segmented, Table, toCentsInput } from "./shared";
+import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, type PermissionKey } from "../../lib/permissions";
 
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
 type Me = { id: string; name: string; role: Role };
@@ -10,7 +11,7 @@ type Tab = "attendance" | "leave" | "employees";
 
 type Employee = {
   id: string; name: string; email: string | null; phone: string | null; jobTitle: string | null;
-  department: string | null; startDate: string | null; isActive: boolean; userId: string | null;
+  department: string | null; startDate: string | null; isActive: boolean; userId: string | null; branchId: string | null;
   user: { id: string; name: string } | null;
 };
 type LeaveType = { id: string; name: string; daysPerYear: number; isArchived: boolean };
@@ -25,6 +26,7 @@ type Balance = {
   allowance: number; taken: number; pending: number; remaining: number;
 };
 type Owner = { id: string; name: string; role: string };
+type Branch = { id: string; name: string; code: string; isActive?: boolean };
 type Summary = { today: string; employee: { id: string; name: string } | null; attendance: { checkIn: string; checkOut: string | null } | null };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -312,6 +314,11 @@ function RequestForm({ types, employees, onSaved, onError }: { types: LeaveType[
             </select>
           </label>
         )}
+        {active.length === 0 && (
+          <p className="sm:col-span-2 rounded-control bg-amber-50 p-3 text-sm text-amber-800">
+            No leave type has been created. {employees.length > 0 ? "An admin/manager can add Annual leave or other leave types below." : "Ask your admin/manager to set up leave types and yearly allowances."}
+          </p>
+        )}
         <label className="block text-sm">
           <span className="mb-1 block text-muted">Leave type</span>
           <select value={form.leaveTypeId} onChange={(e) => set("leaveTypeId", e.target.value)} className={input}>
@@ -340,7 +347,7 @@ function RequestForm({ types, employees, onSaved, onError }: { types: LeaveType[
 }
 
 function LeaveTypes({ types, onChanged, onError }: { types: LeaveType[]; onChanged: () => void; onError: (m: string) => void }) {
-  const [form, setForm] = useState({ name: "", daysPerYear: "10" });
+  const [form, setForm] = useState({ name: "Annual leave", daysPerYear: "14" });
   async function run(action: () => Promise<unknown>) {
     onError("");
     try {
@@ -352,15 +359,34 @@ function LeaveTypes({ types, onChanged, onError }: { types: LeaveType[]; onChang
   }
   return (
     <Card title="Leave types">
+      {types.length === 0 && (
+        <p className="mb-3 text-sm text-muted">
+          No leave types yet. Add <strong>Annual leave</strong> with your yearly allowance, or create sick, personal, unpaid, emergency or other leave types below.
+        </p>
+      )}
       <Table
         head={["Name", "Days a year", "Status", ""]}
         rows={types.map((t) => [
           t.name,
           String(t.daysPerYear),
           t.isArchived ? "Archived" : "Active",
-          <button key="a" type="button" className="text-brand underline" onClick={() => run(() => api(`/api/v1/hr/leave-types/${t.id}`, { method: "PATCH", body: { isArchived: !t.isArchived } }))}>
-            {t.isArchived ? "Restore" : "Archive"}
-          </button>,
+          <span key="a" className="flex flex-wrap gap-2">
+            <button type="button" className="text-brand underline" onClick={() => run(() => api(`/api/v1/hr/leave-types/${t.id}`, { method: "PATCH", body: { isArchived: !t.isArchived } }))}>
+              {t.isArchived ? "Restore" : "Archive"}
+            </button>
+            <button
+              type="button"
+              className="text-brand underline"
+              onClick={() => {
+                const raw = window.prompt("How many days a year are allowed for this leave type?", String(t.daysPerYear));
+                if (raw === null) return;
+                const daysPerYear = Math.max(0, Number(raw) || 0);
+                run(() => api(`/api/v1/hr/leave-types/${t.id}`, { method: "PATCH", body: { daysPerYear } }));
+              }}
+            >
+              Set days
+            </button>
+          </span>,
         ])}
       />
       <div className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
@@ -390,11 +416,12 @@ function LeaveTypes({ types, onChanged, onError }: { types: LeaveType[]; onChang
 
 // ---------- Employees ----------
 
-const blankEmployee = { name: "", email: "", phone: "", jobTitle: "", department: "", startDate: "", userId: "" };
+const blankEmployee = { name: "", email: "", phone: "", jobTitle: "", department: "", startDate: "", userId: "", branchId: "" };
 
 function EmployeesTab() {
   const [rows, setRows] = useState<Employee[] | null>(null);
   const [owners, setOwners] = useState<Owner[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
   const [error, setError] = useState("");
 
@@ -408,6 +435,7 @@ function EmployeesTab() {
   useEffect(() => {
     load();
     api<Owner[]>("/api/v1/crm/owners").then(setOwners).catch(() => setOwners([]));
+    api<Branch[]>("/api/v1/branches").then(setBranches).catch(() => setBranches([]));
   }, []);
 
   async function toggleActive(e: Employee) {
@@ -430,6 +458,7 @@ function EmployeesTab() {
         <EmployeeForm
           employee={editing === "new" ? null : editing}
           owners={owners}
+          branches={branches}
           onCancel={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
           onError={setError}
@@ -442,11 +471,12 @@ function EmployeesTab() {
           <p className="text-sm text-muted">No employees yet. Add the people who work here.</p>
         ) : (
           <Table
-            head={["Name", "Job", "Department", "Login", "Status", ""]}
+            head={["Name", "Job", "Department", "Branch", "Login", "Status", ""]}
             rows={rows.map((e) => [
               e.name,
               e.jobTitle ?? "—",
               e.department ?? "—",
+              e.branchId ? (branches.find((b) => b.id === e.branchId)?.name ?? e.branchId) : "Shared",
               e.user?.name ?? "Not linked",
               e.isActive ? "Active" : "Inactive",
               <span key="a" className="flex flex-wrap gap-3">
@@ -461,14 +491,14 @@ function EmployeesTab() {
   );
 }
 
-function EmployeeForm({ employee, owners, onCancel, onSaved, onError }: {
-  employee: Employee | null; owners: Owner[]; onCancel: () => void; onSaved: () => void; onError: (m: string) => void;
+function EmployeeForm({ employee, owners, branches, onCancel, onSaved, onError }: {
+  employee: Employee | null; owners: Owner[]; branches: Branch[]; onCancel: () => void; onSaved: () => void; onError: (m: string) => void;
 }) {
   const [form, setForm] = useState(
     employee
       ? {
           name: employee.name, email: employee.email ?? "", phone: employee.phone ?? "", jobTitle: employee.jobTitle ?? "",
-          department: employee.department ?? "", startDate: employee.startDate ? employee.startDate.slice(0, 10) : "", userId: employee.userId ?? "",
+          department: employee.department ?? "", startDate: employee.startDate ? employee.startDate.slice(0, 10) : "", userId: employee.userId ?? "", branchId: employee.branchId ?? "",
         }
       : blankEmployee,
   );
@@ -486,6 +516,7 @@ function EmployeeForm({ employee, owners, onCancel, onSaved, onError }: {
       department: form.department.trim() || null,
       startDate: form.startDate || null,
       userId: form.userId || null,
+      ...(form.branchId ? { branchId: form.branchId } : employee ? { branchId: null } : {}),
     };
     try {
       if (employee) await api(`/api/v1/hr/employees/${employee.id}`, { method: "PATCH", body });
@@ -507,6 +538,13 @@ function EmployeeForm({ employee, owners, onCancel, onSaved, onError }: {
         <label className="block text-sm"><span className="mb-1 block text-muted">Job title</span><input value={form.jobTitle} onChange={(e) => set("jobTitle", e.target.value)} className={input} /></label>
         <label className="block text-sm"><span className="mb-1 block text-muted">Department</span><input value={form.department} onChange={(e) => set("department", e.target.value)} className={input} /></label>
         <label className="block text-sm"><span className="mb-1 block text-muted">Start date</span><input type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} className={input} /></label>
+        <label className="block text-sm">
+          <span className="mb-1 block text-muted">Branch</span>
+          <select value={form.branchId} onChange={(e) => set("branchId", e.target.value)} className={input}>
+            <option value="">{employee ? "Shared" : "My branch"}</option>
+            {branches.filter((b) => b.isActive !== false).map((b) => <option key={b.id} value={b.id}>{b.name} · {b.code}</option>)}
+          </select>
+        </label>
         <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block text-muted">Login (for check-in and leave requests)</span>
           <select value={form.userId} onChange={(e) => set("userId", e.target.value)} className={input}>

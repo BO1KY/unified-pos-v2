@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { LeaveStatus } from "@prisma/client";
+import { Role, type LeaveStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { ApiError } from "./http";
 import { dayRange, noonUtc } from "./accounting";
@@ -20,6 +20,14 @@ export const employeeCreateSchema = z.object({
   department: optionalText(120),
   startDate: ymd.nullable().optional(),
   userId: z.string().min(1).nullable().optional(),
+  // Creating a new employee also creates a login unless an existing login is linked.
+  password: z.string().min(8).optional(),
+  role: z.nativeEnum(Role).optional(),
+  accessRoleId: z.string().optional(),
+  permissions: z.array(z.string()).optional(),
+  pin: z.string().regex(/^\d{4,6}$/).optional(),
+  salary: z.number().int().min(0).max(1_000_000_000).optional(),
+  branchId: z.string().optional().nullable(),
   isActive: z.boolean().optional(),
 });
 export const employeeUpdateSchema = employeeCreateSchema.partial();

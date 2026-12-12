@@ -8,6 +8,7 @@ import { Modal } from "../pos/Modal";
 type Customer = {
   id: string; name: string; phone: string | null; email: string | null; taxId: string | null;
   creditLimit: number; creditBalance: number; isArchived: boolean;
+  customerType: "CASH" | "BANK" | "EFT" | "DEALER"; branchId: string | null;
   discountKind: "PERCENT" | "FIXED" | null; discountValue: number;
 };
 type Supplier = { id: string; name: string; contact: string | null; email: string | null; taxId: string | null; isArchived: boolean };
@@ -112,6 +113,8 @@ export function Parties({ view = "customers" }: { view?: PartyView }) {
           phone: str(f.get("phone")),
           email: str(f.get("email")),
           creditLimit: toCentsInput(String(f.get("creditLimit") ?? "")),
+          customerType: String(f.get("customerType") ?? "CASH"),
+          branchId: str(f.get("branchId")),
           ...discountFromForm(String(f.get("discountKind") ?? ""), String(f.get("discountValue") ?? "")),
         },
       });
@@ -191,6 +194,12 @@ export function Parties({ view = "customers" }: { view?: PartyView }) {
             <input name="phone" placeholder="Phone" className={input} aria-label="Phone" />
             <input name="email" type="email" placeholder="Email" className={input} aria-label="Email" />
             <input name="creditLimit" inputMode="decimal" placeholder="Credit limit (0 = cash only)" className={input} aria-label="Credit limit" />
+            <select name="customerType" defaultValue="CASH" className={input} aria-label="Customer type">
+              <option value="CASH">Cash customer</option>
+              <option value="BANK">Bank</option>
+              <option value="EFT">EFT</option>
+              <option value="DEALER">Dealer</option>
+            </select>
             <select name="discountKind" defaultValue="" className={input} aria-label="Default discount type">
               <option value="">No default discount</option>
               <option value="PERCENT">Percentage off</option>
@@ -294,11 +303,13 @@ function CustomerEditModal({ customer, onSaved, onClose }: { customer: Customer;
     email: customer.email ?? "",
     taxId: customer.taxId ?? "",
     creditLimit: (customer.creditLimit / 100).toFixed(2),
+    customerType: customer.customerType,
+    branchId: customer.branchId ?? "",
     discountKind: discountToForm(customer).kind,
     discountValue: discountToForm(customer).value,
   });
   const { error, run } = useAction();
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
   async function save(e: React.FormEvent) {
@@ -312,6 +323,8 @@ function CustomerEditModal({ customer, onSaved, onClose }: { customer: Customer;
           email: str(form.email),
           taxId: str(form.taxId),
           creditLimit: toCentsInput(form.creditLimit),
+          customerType: form.customerType,
+          branchId: str(form.branchId),
           ...discountFromForm(form.discountKind, form.discountValue),
         },
       });
@@ -329,6 +342,21 @@ function CustomerEditModal({ customer, onSaved, onClose }: { customer: Customer;
         <label className="text-sm">
           Credit limit (0 = cash only)
           <input inputMode="decimal" value={form.creditLimit} onChange={set("creditLimit")} className={`${input} mt-1`} />
+        </label>
+        <label className="text-sm">
+          Customer type
+          <select value={form.customerType} onChange={set("customerType")} className={`${input} mt-1`}>
+            <option value="CASH">Cash customer</option>
+            <option value="BANK">Bank</option>
+            <option value="EFT">EFT</option>
+            <option value="DEALER">Dealer</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          Branch (blank = shared)
+          <select value={form.branchId} onChange={set("branchId")} className={`${input} mt-1`}>
+            <option value="">Shared</option>
+          </select>
         </label>
         <label className="text-sm">
           Default discount for items with no discount of their own

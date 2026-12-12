@@ -15,11 +15,13 @@ export async function middleware(req: NextRequest) {
   const hasRefresh = Boolean(req.cookies.get(REFRESH_COOKIE)?.value);
   let role: Role | null = null;
   let permissions: string[] | undefined;
+  let isHeadOffice = false;
   if (access && process.env.JWT_SECRET) {
     try {
       const { payload } = await jwtVerify(access, new TextEncoder().encode(process.env.JWT_SECRET));
       role = (payload.role as Role | undefined) ?? null;
       permissions = Array.isArray(payload.permissions) ? (payload.permissions as string[]) : undefined;
+      isHeadOffice = payload.isHeadOffice === true;
     } catch {
       role = null;
     }
@@ -31,7 +33,7 @@ export async function middleware(req: NextRequest) {
   }
   const path = req.nextUrl.pathname;
   if (role) {
-    const subject = { role, permissions };
+    const subject = { role, permissions, isHeadOffice };
     if (path.startsWith("/app/back-office") && !canAccessBackOfficePath(subject, path)) {
       return NextResponse.redirect(new URL("/app/back-office/overview", req.url));
     }

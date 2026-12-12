@@ -22,6 +22,7 @@ export type PaymentInput = { method: PaymentLineMethod; amount: number };
 
 export type CreateSaleInput = {
   clientSaleUuid: string;
+  branchId?: string | null;
   shiftId?: string | null;
   customerId?: string | null;
   items: SaleLineInput[];
@@ -46,12 +47,16 @@ export async function currentOpenShift(branchId: string) {
 // so two tills cannot both sell the last unit.
 
 export async function createSale(session: Session, input: CreateSaleInput) {
+  if (input.branchId && input.branchId !== session.branchId) throw new ApiError(403, "A sale must sync to its original branch");
   // Idempotency: a retried or re-synced sale returns the original record.
   const existing = await prisma.sale.findUnique({
     where: { clientSaleUuid: input.clientSaleUuid },
     include: { items: true, payments: true },
   });
-  if (existing) return { sale: existing, duplicate: true };
+  if (existing) {
+    if (existing.branchId !== session.branchId) throw new ApiError(403, "This sale identifier belongs to another branch");
+    return { sale: existing, duplicate: true };
+  }
 
   const isOffline = Boolean(input.offlineCreatedAt);
   if (!isOffline) {
@@ -63,9 +68,10 @@ export async function createSale(session: Session, input: CreateSaleInput) {
   }
 
   const [business, branch] = await Promise.all([
-    prisma.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { allowNegativeStock: true } }),
-    prisma.branch.findUniqueOrThrow({ where: { id: session.branchId } }),
+    prisma.business.findUniqueOrThrow({ where: { id: session.businessId }, select: { allowNegativeStock: true, taxInclusive: true } }),
+    prisma.branch.findFirstOrThrow({ where: { id: session.branchId, businessId: session.businessId } }),
   ]);
+  if (!branch.isActive) throw new ApiError(422, "This branch is inactive");
   // Online sales are refused if they would take stock below zero, when the business chooses that.
   // Offline sales are always kept: the goods have already changed hands, so the ledger records them.
   const strictStock = !isOffline && !business.allowNegativeStock;
@@ -120,7 +126,12 @@ export async function createSale(session: Session, input: CreateSaleInput) {
   let customerDiscount: CustomerDiscount = null;
   if (customerId) {
     const customer = await prisma.customer.findFirst({
-      where: { id: customerId, businessId: session.businessId, isArchived: false },
+      where: {
+        id: customerId,
+        businessId: session.businessId,
+        isArchived: false,
+        OR: [{ branchId: session.branchId }, { branchId: null }],
+      },
       select: { id: true, discountKind: true, discountValue: true },
     });
     if (!customer) throw new ApiError(422, "Customer not found or archived");
@@ -134,6 +145,8 @@ export async function createSale(session: Session, input: CreateSaleInput) {
     where: { id: { in: productIds }, businessId: session.businessId, isActive: true },
   });
   if (products.length !== productIds.length) throw new ApiError(422, "One or more products are unavailable");
+  const blockedProducts = products.filter((p) => p.blocked);
+  if (blockedProducts.length > 0) throw new ApiError(422, `Blocked inventory cannot be sold: ${blockedProducts.map((p) => p.name).join(", ")}`);
   const byId = new Map(products.map((p) => [p.id, p]));
 
   // Price each line. Online: server price, except for quotes, which keep their agreed prices.
@@ -143,6 +156,7 @@ export async function createSale(session: Session, input: CreateSaleInput) {
     cartDiscount,
     cartDiscountPercent,
     customerDiscount,
+    taxInclusive: business.taxInclusive,
   });
   const finalLines = priced.lines;
   const { subtotal, taxTotal, discountTotal, grandTotal } = priced;
@@ -257,6 +271,7 @@ export async function createSale(session: Session, input: CreateSaleInput) {
         where: { clientSaleUuid: input.clientSaleUuid },
         include: { items: true, payments: true },
       });
+      if (sale.branchId !== session.branchId) throw new ApiError(403, "This sale identifier belongs to another branch");
       return { sale, duplicate: true };
     }
     throw err;

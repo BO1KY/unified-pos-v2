@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { getSessionFromCookies, type Role, type Session } from "./auth";
+import { prisma } from "./db";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public details?: unknown) {
@@ -21,7 +22,15 @@ export async function requireSession(roles?: Role[]): Promise<Session> {
   const session = await getSessionFromCookies();
   if (!session) throw new ApiError(401, "Not authenticated");
   if (roles && !roles.includes(session.role)) throw new ApiError(403, "Forbidden");
-  return session;
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.sub },
+    select: { id: true, businessId: true, branchId: true, isActive: true, branch: { select: { isHeadOffice: true } } },
+  });
+  if (!user || !user.isActive) throw new ApiError(401, "Not authenticated");
+  if (user.businessId !== session.businessId || user.branchId !== session.branchId) throw new ApiError(401, "Session branch no longer exists");
+
+  return { ...session, isHeadOffice: user.branch?.isHeadOffice ?? false };
 }
 
 type Handler<C> = (req: Request, ctx: C) => Promise<NextResponse>;

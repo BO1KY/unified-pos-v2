@@ -18,15 +18,25 @@ export type CartDiscount = { cartDiscount: number; cartDiscountPercent: number }
 
 // Mirrors the server calculation in lib/pricing.ts, using the same code (lib/discounts.ts), so the cashier
 // sees the total the server will record.
-export function computeTotals(lines: CartLine[], cart: CartDiscount, customer: CustomerDiscount) {
+export function computeTotals(lines: CartLine[], cart: CartDiscount, customer: CustomerDiscount, taxInclusive = true) {
   const grosses = lines.map((l) => l.unitPrice * l.quantity);
   const lineDiscounts = lines.map((l, i) => lineDiscountBeforeCart(grosses[i], l.quantity, l, customer));
   const nets = grosses.map((g, i) => g - lineDiscounts[i]);
   const { shares } = cartDiscountShares(nets, cart);
   const rows = lines.map((l, i) => {
-    const net = nets[i] - shares[i];
-    const tax = Math.round((net * l.taxRate) / 100);
-    return { line: l, net, tax, total: net + tax, discount: lineDiscounts[i] + shares[i] };
+    const discountedPrice = nets[i] - shares[i];
+    let net = discountedPrice;
+    let tax = 0;
+    let total = discountedPrice;
+    if (taxInclusive) {
+      tax = l.taxRate > 0 ? Math.round((discountedPrice * l.taxRate) / (100 + l.taxRate)) : 0;
+      net = discountedPrice - tax;
+      total = discountedPrice;
+    } else {
+      tax = Math.round((discountedPrice * l.taxRate) / 100);
+      total = discountedPrice + tax;
+    }
+    return { line: l, net, tax, total, discount: lineDiscounts[i] + shares[i] };
   });
   const subtotal = rows.reduce((s, r) => s + r.net, 0);
   const tax = rows.reduce((s, r) => s + r.tax, 0);

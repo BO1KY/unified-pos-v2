@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CustomerType } from "@prisma/client";
 import { isHexColor, isReadableWithWhite } from "./color";
 
 const cents = z.number().int().nonnegative();
@@ -25,6 +26,7 @@ export const productCreateSchema = z.object({
   isPublicOnWebsite: z.boolean().default(false),
   imageUrl: z.string().url().optional().nullable(),
   isActive: z.boolean().default(true),
+  blocked: z.boolean().default(false),
   lowStockThreshold: z.number().int().min(0).default(5),
 });
 export const productUpdateSchema = productCreateSchema.partial();
@@ -52,12 +54,13 @@ export const saleLineSchema = z.object({
 });
 
 export const paymentSchema = z.object({
-  method: z.enum(["CASH", "CARD", "MOBILE_MONEY", "CREDIT"]),
+  method: z.enum(["CASH", "CARD", "EFT", "MOBILE_MONEY", "CREDIT"]),
   amount: z.number().int().positive(),
 });
 
 export const saleCreateSchema = z.object({
   clientSaleUuid: z.string().min(8).max(64),
+  branchId: z.string().max(64).optional(),
   shiftId: z.string().nullable().optional(),
   customerId: z.string().nullable().optional(),
   items: z.array(saleLineSchema).min(1).max(200),
@@ -125,14 +128,23 @@ export const syncSchema = z.object({
 
 export const refundSchema = z.object({
   items: z.array(z.object({ saleItemId: z.string(), quantity: z.number().int().positive() })).min(1),
-  method: z.enum(["CASH", "CARD", "MOBILE_MONEY", "CREDIT"]).default("CASH"),
+  method: z.enum(["CASH", "CARD", "EFT", "MOBILE_MONEY", "CREDIT"]).default("CASH"),
   reason: z.string().trim().min(3),
 });
 
 export const voidSchema = z.object({ reason: z.string().trim().min(3) });
 
 export const shiftOpenSchema = z.object({ openingFloat: cents });
-export const shiftCloseSchema = z.object({ actualCash: cents });
+export const shiftCloseSchema = z.object({
+  actualCash: cents,
+  cashBreakdown: z.array(z.object({ denomination: z.number().int().positive(), count: z.number().int().nonnegative() })).optional(),
+  nonCashTotals: z.object({
+    card: cents.optional(),
+    eft: cents.optional(),
+    mobileMoney: cents.optional(),
+    other: cents.optional(),
+  }).optional(),
+});
 // Cash taken out of or put into the drawer. The amount is always positive; the kind gives the direction.
 export const cashMovementSchema = z.object({
   kind: z.enum(["PAID_IN", "PAID_OUT"]),
@@ -174,6 +186,14 @@ export const transferCreateSchema = z.object({
     .refine(oncePerProduct, "Each product can appear only once"),
 });
 
+export const transferReceiveSchema = z.object({
+  lines: z.array(z.object({
+    lineId: z.string().min(1),
+    quantity: quantityInt,
+    discrepancyReason: z.string().trim().max(500).optional().nullable(),
+  })).max(200).optional(),
+});
+
 export const userCreateSchema = z.object({
   name: z.string().min(1).max(100),
   email: z.string().email(),
@@ -205,6 +225,8 @@ export const partySchema = z.object({
 // Customers can have a default discount for lines without their own. Suppliers cannot.
 // PERCENT is hundredths of a percent (1000 = 10%); FIXED is cents off each unit. See lib/pricing.ts.
 export const customerCreateSchema = partySchema.extend({
+  customerType: z.nativeEnum(CustomerType).default(CustomerType.CASH),
+  branchId: z.string().optional(),
   discountKind: z.enum(["PERCENT", "FIXED"]).nullable().optional(),
   discountValue: z.number().int().min(0).max(100_000_000).optional(),
 });
@@ -231,6 +253,7 @@ const isValidTimezone = (tz: string) => {
 export const businessUpdateSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   taxId: z.string().max(60).optional().nullable(),
+  taxInclusive: z.boolean().optional(),
   brandColor: z
     .string()
     .refine(isHexColor, "Use a 6-digit colour such as #0a7fc7")
@@ -275,11 +298,39 @@ export const branchCreateSchema = z.object({
   name: z.string().trim().min(1).max(120),
   address: z.string().max(300).optional().nullable(),
   phone: z.string().max(40).optional().nullable(),
+  email: z.string().email().max(200).optional().nullable(),
+  contactName: z.string().trim().max(120).optional().nullable(),
+  managerName: z.string().trim().max(120).optional().nullable(),
+  managerUserId: z.string().optional().nullable(),
+  templateId: z.string().optional().nullable(),
+  settings: z.record(z.unknown()).optional(),
+  modules: z.record(z.boolean()).optional(),
+});
+
+export const branchUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  address: z.string().max(300).optional().nullable(),
+  phone: z.string().max(40).optional().nullable(),
+  email: z.string().email().max(200).optional().nullable(),
+  contactName: z.string().trim().max(120).optional().nullable(),
+  managerName: z.string().trim().max(120).optional().nullable(),
+  isActive: z.boolean().optional(),
+  templateId: z.string().optional().nullable(),
+  settings: z.record(z.unknown()).optional(),
+  modules: z.record(z.boolean()).optional(),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const branchTemplateCreateSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  settings: z.record(z.unknown()).optional(),
+  modules: z.record(z.boolean()).optional(),
 });
 
 export const customerPaymentSchema = z.object({
   amount: z.number().int().positive(),
-  method: z.enum(["CASH", "CARD", "MOBILE_MONEY"]),
+  method: z.enum(["CASH", "CARD", "EFT", "MOBILE_MONEY"]),
   notes: z.string().max(200).optional().nullable(),
 });
 

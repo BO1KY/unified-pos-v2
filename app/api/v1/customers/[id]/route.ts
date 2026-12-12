@@ -2,6 +2,7 @@
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { customerUpdateSchema } from "../../../../../lib/schemas";
 import { can } from "../../../../../lib/rbac";
+import { isHeadOffice } from "../../../../../lib/branch-scope";
 import { assertCustomerDiscount } from "../../../../../lib/pricing";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -11,11 +12,26 @@ export const GET = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
   const { id } = await params;
   const customer = await prisma.customer.findFirst({
-    where: { id, businessId: session.businessId },
-    include: {
-      sales: { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, receiptNumber: true, createdAt: true, grandTotal: true, status: true } },
-      payments: { orderBy: { createdAt: "desc" }, take: 20 },
+    where: {
+      id,
+      businessId: session.businessId,
+      ...(isHeadOffice(session) ? {} : {
+        OR: [{ branchId: session.branchId }, { branchId: null }],
+      }),
     },
+      include: {
+        sales: {
+          where: isHeadOffice(session) ? {} : { branchId: session.branchId },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { id: true, receiptNumber: true, createdAt: true, grandTotal: true, status: true },
+        },
+        payments: {
+          where: isHeadOffice(session) ? {} : { shift: { branchId: session.branchId } },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+        },
+      },
   });
   if (!customer) throw new ApiError(404, "Customer not found");
   return ok(customer);
@@ -26,8 +42,20 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   if (!can.manageCustomers(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
   const body = customerUpdateSchema.parse(await readJson(req));
-  const existing = await prisma.customer.findFirst({ where: { id, businessId: session.businessId } });
+  const headOffice = isHeadOffice(session);
+  const existing = await prisma.customer.findFirst({
+    where: {
+      id,
+      businessId: session.businessId,
+      ...(headOffice ? {} : { branchId: session.branchId }),
+    },
+  });
   if (!existing) throw new ApiError(404, "Customer not found");
+  if (!headOffice && body.branchId !== undefined && body.branchId !== session.branchId) throw new ApiError(403, "You can only assign customers to your assigned branch");
+  if (body.branchId) {
+    const branch = await prisma.branch.findFirst({ where: { id: body.branchId, businessId: session.businessId }, select: { id: true } });
+    if (!branch) throw new ApiError(422, "Branch not found");
+  }
   const discountKind = body.discountKind !== undefined ? body.discountKind : existing.discountKind;
   const discountValue = body.discountValue !== undefined ? body.discountValue : existing.discountValue;
   assertCustomerDiscount(discountKind, discountValue);
@@ -48,6 +76,8 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
         phone: body.phone,
         email: body.email,
         taxId: body.taxId,
+        customerType: body.customerType,
+        branchId: body.branchId,
         creditLimit: body.creditLimit,
         discountKind,
         discountValue: discountKind ? discountValue : 0,

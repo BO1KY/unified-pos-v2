@@ -33,7 +33,7 @@ async function main() {
   });
 
   const branch = await prisma.branch.create({
-    data: { businessId: business.id, code: "MAIN", name: "Main Branch", address: "1 Main Street", phone: "+1 555 0100" },
+    data: { businessId: business.id, code: "MAIN", name: "Main Branch", address: "1 Main Street", phone: "+1 555 0100", isHeadOffice: true },
   });
 
   const [admin, cashier] = await Promise.all([

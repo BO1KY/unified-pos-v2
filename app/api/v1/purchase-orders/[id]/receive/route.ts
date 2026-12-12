@@ -40,6 +40,13 @@ export const POST = route<Ctx>(async (req, { params }) => {
       }
     }
 
+    const incomingProducts = await tx.product.findMany({
+      where: { id: { in: [...incoming.keys()].map((lineId) => lines.get(lineId)!.productId) } },
+      select: { id: true, name: true, blocked: true },
+    });
+    const blockedProducts = incomingProducts.filter((p) => p.blocked);
+    if (blockedProducts.length > 0) throw new ApiError(422, `Blocked inventory cannot be received: ${blockedProducts.map((p) => p.name).join(", ")}`);
+
     for (const [lineId, quantity] of incoming) {
       const line = lines.get(lineId)!;
       await tx.purchaseOrderLine.update({ where: { id: lineId }, data: { quantityReceived: { increment: quantity } } });

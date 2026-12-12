@@ -5,6 +5,8 @@ import { api } from "../../lib/api-client";
 import { formatMoney, toCents } from "../../lib/money";
 import { btn, btnGhost, Card, input, Table, useAction, ymd } from "./shared";
 import { useBackOffice } from "./BackOfficeShell";
+import { PayslipDocument } from "./PayslipDocument";
+import type { PayslipComponent } from "../../lib/payroll";
 
 type Employee = { id: string; name: string; salary: number };
 type Payslip = {
@@ -14,13 +16,16 @@ type Payslip = {
   deductions: number;
   netPay: number;
   notes: string | null;
-  status: "DRAFT" | "PAID";
+  status: "DRAFT" | "FINALIZED" | "PAID";
   paidAt: string | null;
+  approvedAt: string | null;
   createdAt: string;
-  employee: { id: string; name: string; jobTitle: string | null };
+  components: PayslipComponent[];
+  employee: { id: string; name: string; jobTitle: string | null; department?: string | null; user?: { salesCode: string | null } | null };
+  branch?: { id: string; name: string; code: string } | null;
   createdBy: { id: string; name: string };
 };
-type Business = { name: string; currencySymbol: string };
+type Business = { name: string; currencySymbol: string; logoUrl?: string | null; address?: string | null; phone?: string | null; email?: string | null; taxId?: string | null };
 
 export function Payroll() {
   const { me } = useBackOffice();
@@ -63,12 +68,12 @@ export function Payroll() {
     if (!done) return;
   }
 
-  async function pay(payslip: Payslip) {
+  async function transition(payslip: Payslip, status: "FINALIZED" | "PAID", message: string) {
     const done = await run(async () => {
-      await api(`/api/v1/payroll/${payslip.id}`, { method: "PATCH", body: { status: "PAID" } });
+      await api(`/api/v1/payroll/${payslip.id}`, { method: "PATCH", body: { status } });
       await load();
       return true;
-    }, "Payslip marked as paid");
+    }, message);
     if (!done) return;
   }
 
@@ -76,6 +81,7 @@ export function Payroll() {
     return [
       p.periodMonth,
       p.employee.name,
+      p.branch?.name ?? "—",
       p.employee.jobTitle ?? "\u2014",
       formatMoney(p.grossPay, currency),
       formatMoney(p.deductions, currency),
@@ -86,11 +92,16 @@ export function Payroll() {
         <span key="status" className="text-sm text-muted">{p.status}</span>
       ),
       p.createdBy.name,
-      p.status === "DRAFT" ? (
-        <button key="pay" onClick={() => pay(p)} className={btnGhost}>Pay</button>
-      ) : (
-        <span key="paid" className="text-xs text-muted">Paid {p.paidAt ? new Date(p.paidAt).toLocaleDateString() : ""}</span>
-      ),
+      <span key="actions" className="flex flex-wrap gap-2">
+        {p.status === "DRAFT" ? (
+          <button onClick={() => transition(p, "FINALIZED", "Payslip finalized")} className={btnGhost}>Finalize</button>
+        ) : p.status === "FINALIZED" ? (
+          <button onClick={() => transition(p, "PAID", "Payslip marked as paid")} className={btnGhost}>Mark paid</button>
+        ) : (
+          <span className="text-xs text-muted">Paid {p.paidAt ? new Date(p.paidAt).toLocaleDateString() : ""}</span>
+        )}
+        {p.status !== "DRAFT" && <button onClick={() => setPrint(p)} className={btnGhost}>Payslip</button>}
+      </span>,
     ];
   }
 
@@ -156,7 +167,7 @@ export function Payroll() {
         </div>
         <div className="overflow-x-auto">
           <Table
-            head={["Period", "Employee", "Job title", "Gross", "Deductions", "Net", "Status", "Paid by", ""]}
+            head={["Period", "Employee", "Branch", "Job title", "Gross", "Deductions", "Net", "Status", "Paid by", ""]}
             rows={payslips.filter((p) => !month || p.periodMonth === month).map((p) => payRow(p))}
           />
         </div>
@@ -164,32 +175,41 @@ export function Payroll() {
       </Card>
 
       {print && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-6">
-          <div className="w-full max-w-lg rounded-t-panel bg-card p-4 shadow-pop sm:rounded-panel sm:p-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="font-display text-xl text-ink">Payslip</h2>
-              <button type="button" onClick={() => setPrint(null)} aria-label="Close" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-line-strong text-ink hover:bg-card-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-                <span className="text-ink" aria-hidden>×</span>
-              </button>
-            </div>
-            <div className="space-y-4 max-h-[65vh] overflow-y-auto">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-lg font-semibold">{business?.name ?? "Business"}</h3>
-                  <p className="text-sm text-muted">Payslip · {print.periodMonth}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold">{print.employee.name}</p>
-                  <p className="text-xs text-muted">{print.employee.jobTitle ?? "Employee"} · {print.createdBy.name}</p>
-                </div>
-              </div>
-              <Table head={["Item", "Amount"]} rows={[["Gross pay", formatMoney(print.grossPay, currency)], ["Deductions", formatMoney(print.deductions, currency)], ["Net pay", formatMoney(print.netPay, currency)]]} />
-              <p className="text-xs text-muted">Net pay is gross pay minus deductions. Payslips are recorded in the business&apos;s currency.</p>
-            </div>
-            <div className="mt-6 flex gap-2">
-              <button onClick={() => window.print()} className={btn}>Print payslip</button>
-              <button onClick={() => setPrint(null)} className={btnGhost}>Close</button>
-            </div>
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 p-4 sm:p-6">
+          <div className="mx-auto mb-4 max-w-4xl text-right">
+            <button type="button" onClick={() => setPrint(null)} className={btnGhost}>Close</button>
+          </div>
+          <PayslipDocument
+            payslip={{
+              id: print.id,
+              periodMonth: print.periodMonth,
+              employeeName: print.employee.name,
+              employeeJobTitle: print.employee.jobTitle,
+              employeeDepartment: print.employee.department ?? null,
+              employeeSalesCode: print.employee.user?.salesCode ?? null,
+              grossPay: print.grossPay,
+              deductions: print.deductions,
+              netPay: print.netPay,
+              components: Array.isArray(print.components) ? print.components : [],
+              notes: print.notes,
+              createdByName: print.createdBy.name,
+              createdAt: print.createdAt,
+              status: print.status,
+            }}
+            business={{
+              name: business?.name ?? "Business",
+              logoUrl: business?.logoUrl ?? null,
+              address: business?.address ?? null,
+              phone: business?.phone ?? null,
+              email: business?.email ?? null,
+              taxId: business?.taxId ?? null,
+              currencySymbol: currency,
+              branchName: print.branch?.name ?? null,
+            }}
+          />
+          <div className="mx-auto mt-4 flex max-w-4xl justify-end gap-2 print:hidden">
+            <button onClick={() => window.print()} className={btn}>Print payslip</button>
+            <button onClick={() => setPrint(null)} className={btnGhost}>Close</button>
           </div>
         </div>
       )}

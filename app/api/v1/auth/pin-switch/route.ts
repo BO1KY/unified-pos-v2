@@ -18,7 +18,10 @@ export const POST = route(async (req) => {
   const { pin } = pinSchema.parse(await readJson(req));
   const candidates = await prisma.user.findMany({
     where: { branchId: current.branchId, isActive: true, pinCodeHash: { not: null } },
-    include: { accessRole: { select: { name: true, permissions: true } } },
+    include: {
+      accessRole: { select: { name: true, permissions: true } },
+      branch: { select: { isHeadOffice: true } },
+    },
   });
   let match = null;
   for (const u of candidates) {

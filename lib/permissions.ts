@@ -3,6 +3,7 @@ import type { Role } from "./auth";
 export const PERMISSIONS = [
   { key: "sales.view", label: "Use the till and view receipts", group: "Sales" },
   { key: "sales.shifts", label: "Open and close shifts, cash-up", group: "Sales" },
+  { key: "sales.view_variance", label: "See cash-up variance", group: "Sales" },
   { key: "sales.refund", label: "Refund or void a completed sale", group: "Sales" },
   { key: "inventory.view", label: "View products and stock", group: "Inventory" },
   { key: "inventory.products", label: "Create and edit products, categories and prices", group: "Inventory" },
@@ -32,6 +33,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
   MANAGER: [
     "sales.view",
     "sales.shifts",
+    "sales.view_variance",
     "sales.refund",
     "inventory.view",
     "inventory.products",
@@ -54,7 +56,7 @@ export function isPermission(value: string): value is PermissionKey {
   return VALID.has(value);
 }
 
-export type AccessSubject = Role | { role: Role; permissions?: string[] | null };
+export type AccessSubject = Role | { role: Role; permissions?: string[] | null; isHeadOffice?: boolean | null };
 
 export function effectivePermissions(
   role: Role,

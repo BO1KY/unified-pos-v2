@@ -17,6 +17,8 @@ export const POST = route<Ctx>(async (req, { params }) => {
   return prisma.$transaction(async (tx) => {
     const customer = await tx.customer.findFirst({ where: { id, businessId: session.businessId } });
     if (!customer) throw new ApiError(404, "Customer not found");
+    const headOffice = session.isHeadOffice === true;
+    if (!headOffice && customer.branchId !== null && customer.branchId !== session.branchId) throw new ApiError(403, "Customer belongs to another branch");
     if (body.amount > customer.creditBalance) {
       throw new ApiError(422, "Payment is more than the balance owed", { owed: customer.creditBalance });
     }

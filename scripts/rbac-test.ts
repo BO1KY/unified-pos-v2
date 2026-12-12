@@ -18,7 +18,7 @@ check(!DEFAULT_ROLE_PERMISSIONS.CASHIER.includes("sales.shifts"), "Cashier canno
 check(DEFAULT_ROLE_PERMISSIONS.CASHIER.includes("sales.view"), "Cashier can use the till");
 
 // Custom roles replace base defaults entirely.
-const accountant: AccessSubject = { role: "CASHIER", permissions: ["accounting.payroll"] };
+const accountant: AccessSubject = { role: "CASHIER", permissions: ["accounting.payroll"], isHeadOffice: true };
 check(hasPermission(accountant, "accounting.payroll"), "Custom accountant can run payroll");
 check(!hasPermission(accountant, "accounting.manage"), "Custom accountant cannot post journals by default");
 check(!hasPermission(accountant, "users.manage"), "Custom accountant cannot manage users");

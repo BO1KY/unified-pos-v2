@@ -1,4 +1,7 @@
+import { isHeadOffice, type BranchScopeSession } from "./branch-scope";
 import { hasPermission, type AccessSubject, type PermissionKey } from "./permissions";
+
+
 
 const check = (subject: AccessSubject, permission: PermissionKey) =>
   hasPermission(subject, permission);
@@ -14,6 +17,8 @@ export const can = {
   manageUsers: (subject: AccessSubject) => check(subject, "users.manage"),
   manageRoles: (subject: AccessSubject) => check(subject, "roles.manage"),
   manageBusiness: (subject: AccessSubject) => check(subject, "settings.manage"),
+  manageBranches: (subject: AccessSubject & BranchScopeSession) => isHeadOffice(subject) && check(subject, "settings.manage"),
+  manageOrganization: (subject: AccessSubject & BranchScopeSession) => isHeadOffice(subject) && check(subject, "settings.manage"),
   viewSettings: (subject: AccessSubject) => check(subject, "settings.view") || check(subject, "settings.manage"),
   manageEmail: (subject: AccessSubject) => check(subject, "settings.email"),
   manageCustomers: (subject: AccessSubject) => check(subject, "customers.manage"),
@@ -22,6 +27,8 @@ export const can = {
   manageCrm: (subject: AccessSubject) => check(subject, "crm.manage"),
   manageAccounts: (subject: AccessSubject) => check(subject, "accounting.manage"),
   managePayroll: (subject: AccessSubject) => check(subject, "accounting.payroll"),
+  manageCentralPayroll: (subject: AccessSubject & BranchScopeSession) => isHeadOffice(subject) && check(subject, "accounting.payroll"),
+  viewVariance: (subject: AccessSubject) => check(subject, "sales.view_variance"),
   manageStaffRecords: (subject: AccessSubject) => check(subject, "staff.manage"),
   manageProjects: (subject: AccessSubject) => check(subject, "projects.manage"),
   managePurchasing: (subject: AccessSubject) => check(subject, "purchasing.manage"),

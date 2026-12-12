@@ -24,10 +24,16 @@ export const POST = route(async (req) => {
   const body = quoteCreateSchema.parse(await readJson(req));
 
   const quote = await prisma.$transaction(async (tx) => {
+    const business = await tx.business.findUnique({ where: { id: session.businessId }, select: { taxInclusive: true } });
     let customerDiscount: CustomerDiscount = null;
     if (body.customerId) {
       const customer = await tx.customer.findFirst({
-        where: { id: body.customerId, businessId: session.businessId, isArchived: false },
+        where: {
+          id: body.customerId,
+          businessId: session.businessId,
+          isArchived: false,
+          OR: [{ branchId: session.branchId }, { branchId: null }],
+        },
         select: { id: true, discountKind: true, discountValue: true },
       });
       if (!customer) throw new ApiError(422, "Customer not found or archived");
@@ -39,6 +45,8 @@ export const POST = route(async (req) => {
       where: { id: { in: productIds }, businessId: session.businessId, isActive: true },
     });
     if (products.length !== productIds.length) throw new ApiError(422, "One or more products are unavailable");
+    const blocked = products.find((p) => p.blocked);
+    if (blocked) throw new ApiError(422, `Blocked inventory cannot be sold: ${blocked.name}`);
     const byId = new Map(products.map((p) => [p.id, p]));
 
     const priced = priceCart(body.items, byId, {
@@ -46,6 +54,7 @@ export const POST = route(async (req) => {
       cartDiscount: body.cartDiscount,
       cartDiscountPercent: body.cartDiscountPercent,
       customerDiscount,
+      taxInclusive: business?.taxInclusive ?? true,
     });
     const number = await nextBranchNumber(tx, session.branchId, "QT");
     return tx.quote.create({

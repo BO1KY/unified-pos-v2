@@ -16,15 +16,17 @@ export const POST = route<Ctx>(async (_req, { params }) => {
   const transfer = await prisma.$transaction(async (tx) => {
     const locked = await lockTransfer(tx, id, session.branchId, "from");
     if (!locked) throw new ApiError(404, "Transfer not found for this branch");
-    if (locked.status !== "SENT") throw new ApiError(409, "Only a sent transfer can be cancelled. Once received, it stays.");
+    if (locked.status !== "SENT" && locked.status !== "PARTIAL") throw new ApiError(409, "Only a sent or partly received transfer can be cancelled. Once received, it stays.");
 
     const current = await tx.stockTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude });
     for (const line of current.lines) {
+      const remaining = line.quantity - (line.quantityReceived ?? 0);
+      if (remaining <= 0) continue;
       await moveStock(tx, {
         productId: line.productId,
         branchId: session.branchId,
         userId: session.sub,
-        change: line.quantity,
+        change: remaining,
         type: "TRANSFER",
         referenceId: id,
         notes: `Cancelled ${current.number}`,

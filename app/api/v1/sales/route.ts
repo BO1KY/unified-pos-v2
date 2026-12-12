@@ -2,15 +2,17 @@ import { prisma } from "../../../../lib/db";
 import { ok, readJson, requireSession, route } from "../../../../lib/http";
 import { saleCreateSchema } from "../../../../lib/schemas";
 import { createSale } from "../../../../lib/sales";
+import { resolveReadBranchScope } from "../../../../lib/branch-scope";
 
 export const GET = route(async (req) => {
   const session = await requireSession();
   const p = new URL(req.url).searchParams;
   const from = p.get("from");
   const to = p.get("to");
+  const scope = resolveReadBranchScope(session, p.get("branchId"));
   const sales = await prisma.sale.findMany({
     where: {
-      branchId: session.branchId,
+      branch: { businessId: session.businessId, ...(scope.branchId ? { id: scope.branchId } : {}) },
       // Cashiers only see their own receipts; managers and admins see the whole branch.
       ...(session.role === "CASHIER" ? { cashierId: session.sub } : {}),
       ...(p.get("shiftId") ? { shiftId: p.get("shiftId")! } : {}),

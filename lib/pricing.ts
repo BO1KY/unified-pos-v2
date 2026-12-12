@@ -57,6 +57,8 @@ export function priceCart(
     cartDiscountPercent?: number;
     // Set for online sales only. An offline sale's customer default is already in its line discounts.
     customerDiscount?: CustomerDiscount;
+    // Product prices include tax by default; admins can choose tax-exclusive pricing.
+    taxInclusive?: boolean;
   },
 ): PricedCart {
   assertDiscountInputs(items, opts);
@@ -71,9 +73,21 @@ export function priceCart(
 
   const { shares } = cartDiscountShares(lines.map((l) => l.net), opts);
 
+  const taxInclusive = opts.taxInclusive ?? true;
   const priced: PricedLine[] = lines.map((l, idx) => {
-    const net = l.net - shares[idx];
-    const tax = Math.round((net * Number(l.product.taxRate)) / 100);
+    const discountedPrice = l.net - shares[idx];
+    const rate = Number(l.product.taxRate);
+    let net = discountedPrice;
+    let tax = 0;
+    let lineTotal = discountedPrice;
+    if (taxInclusive) {
+      tax = rate > 0 ? Math.round((discountedPrice * rate) / (100 + rate)) : 0;
+      net = discountedPrice - tax;
+      lineTotal = discountedPrice;
+    } else {
+      tax = Math.round((discountedPrice * rate) / 100);
+      lineTotal = discountedPrice + tax;
+    }
     return {
       product: l.product,
       quantity: l.quantity,
@@ -81,7 +95,7 @@ export function priceCart(
       discountTotal: l.discount + shares[idx],
       net,
       tax,
-      lineTotal: net + tax,
+      lineTotal,
     };
   });
 

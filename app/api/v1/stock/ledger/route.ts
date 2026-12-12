@@ -2,6 +2,7 @@
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { can } from "../../../../../lib/rbac";
+import { resolveReadBranchScope } from "../../../../../lib/branch-scope";
 
 export const GET = route(async (req) => {
   const session = await requireSession();
@@ -9,9 +10,10 @@ export const GET = route(async (req) => {
   const p = new URL(req.url).searchParams;
   const from = p.get("from");
   const to = p.get("to");
+  const scope = resolveReadBranchScope(session, p.get("branchId"));
   const rows = await prisma.stockLedger.findMany({
     where: {
-      branchId: session.branchId,
+      ...(scope.branchId ? { branchId: scope.branchId } : {}),
       product: { businessId: session.businessId },
       ...(p.get("productId") ? { productId: p.get("productId")! } : {}),
       ...(p.get("userId") ? { userId: p.get("userId")! } : {}),
@@ -20,7 +22,7 @@ export const GET = route(async (req) => {
         ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
         : {}),
     },
-    include: { product: { select: { name: true, sku: true } }, user: { select: { name: true } } },
+    include: { product: { select: { name: true, sku: true } }, user: { select: { name: true } }, branch: { select: { name: true, code: true } } },
     orderBy: { createdAt: "desc" },
     take: 500,
   });

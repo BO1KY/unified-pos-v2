@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
 import { formatMoney } from "../../lib/money";
+import { fallbackLogoDataUrl } from "../../lib/logo";
 import { RECEIPT_FONTS, type ReceiptFontKey } from "../../lib/fonts";
 
 export type ReceiptData = {
@@ -52,7 +53,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
       <style>{`@page { size: ${paper}mm auto; margin: 4mm; }`}</style>
       <div id="receipt" className="mx-auto bg-white p-2 text-[11px] text-black" style={{ width, fontFamily: font }}>
         <div className="text-center">
-          {r.logoUrl && <img src={r.logoUrl} alt="" className="mx-auto mb-1 max-h-14 max-w-[40mm] object-contain" />}
+          <img src={r.logoUrl || fallbackLogoDataUrl(r.businessName)} alt="" className="mx-auto mb-1 max-h-14 max-w-[40mm] object-contain" />
           <div className="text-sm font-bold">{r.businessName}</div>
           {r.branchName && <div>{r.branchName}</div>}
           {r.receiptHeader && <div className="mt-1">{r.receiptHeader}</div>}
@@ -79,7 +80,7 @@ export function Receipt({ r }: { r: ReceiptData }) {
         <div className="font-bold"><Row label="TOTAL" value={formatMoney(r.total, r.currency)} /></div>
         <div className="my-2 border-t border-dashed border-black" />
         {r.payments.map((p, idx) => <Row key={idx} label={p.method.replace("_", " ")} value={formatMoney(p.amount, r.currency)} />)}
-        {r.change > 0 && <Row label="Change" value={formatMoney(r.change, r.currency)} />}
+        <Row label="Change" value={formatMoney(r.change, r.currency)} />
         {!!r.refunded && r.refunded > 0 && <Row label="Refunded" value={`-${formatMoney(r.refunded, r.currency)}`} />}
         <div className="my-3 flex justify-center"><svg ref={svgRef} /></div>
         {qr && <div className="flex justify-center"><img src={qr} alt="" width={110} height={110} /></div>}

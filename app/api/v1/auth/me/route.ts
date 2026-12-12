@@ -7,7 +7,7 @@ export const GET = route(async () => {
   const user = await prisma.user.findUnique({
     where: { id: session.sub },
     include: {
-      branch: { select: { id: true, name: true, code: true } },
+      branch: { select: { id: true, name: true, code: true, isHeadOffice: true, isActive: true } },
       accessRole: { select: { id: true, name: true, permissions: true } },
     },
   });
@@ -23,5 +23,6 @@ export const GET = route(async () => {
     permissions: effectivePermissions(user.role, user.accessRole?.permissions),
     salesCode: user.salesCode,
     branch: user.branch,
+    isHeadOffice: user.branch?.isHeadOffice ?? false,
   });
 });

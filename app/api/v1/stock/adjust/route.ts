@@ -12,18 +12,17 @@ export const POST = route(async (req) => {
   const result = await prisma.$transaction(async (tx) => {
     const product = await tx.product.findFirst({ where: { id: body.productId, businessId: session.businessId } });
     if (!product) throw new ApiError(404, "Product not found");
+    if (product.blocked) throw new ApiError(422, "Blocked inventory cannot be adjusted");
     if (!product.trackInventory) throw new ApiError(422, "This product does not track inventory");
+    if (body.movementType === "PURCHASE_RECEIPT") {
+      throw new ApiError(422, "Create a supplier invoice and receive stock against a purchase order first");
+    }
 
     const current = await tx.productStock.findUnique({
       where: { productId_branchId: { productId: product.id, branchId: session.branchId } },
     });
     const onHand = current?.quantity ?? 0;
     if (onHand + body.quantity < 0) throw new ApiError(422, "Adjustment would make stock negative", { onHand });
-
-    if (body.movementType === "PURCHASE_RECEIPT" && body.unitCost !== undefined) {
-      // Receiving updates the cost price so margin reports stay accurate.
-      await tx.product.update({ where: { id: product.id }, data: { costPrice: body.unitCost } });
-    }
 
     const ledger = await tx.stockLedger.create({
       data: {

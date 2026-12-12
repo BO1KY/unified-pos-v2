@@ -5,7 +5,7 @@ import { hasPermission } from "./permissions";
 // request (lib/rbac.ts); this map decides which workspaces may be opened, so a typed-in
 // URL cannot show a module the role is not allowed to use.
 
-type Rule = { prefix: string; permissions: PermissionKey[] };
+type Rule = { prefix: string; permissions: PermissionKey[]; headOffice?: boolean };
 
 const RULES: Rule[] = [
   { prefix: "/app/back-office/overview", permissions: [] },
@@ -16,7 +16,7 @@ const RULES: Rule[] = [
   { prefix: "/app/back-office/purchasing", permissions: ["purchasing.manage"] },
   { prefix: "/app/back-office/customers", permissions: ["customers.manage"] },
   { prefix: "/app/back-office/crm", permissions: ["crm.manage"] },
-  { prefix: "/app/back-office/accounting/payroll", permissions: ["accounting.payroll"] },
+  { prefix: "/app/back-office/accounting/payroll", permissions: ["accounting.payroll"], headOffice: true },
   { prefix: "/app/back-office/accounting", permissions: ["accounting.manage"] },
   { prefix: "/app/back-office/reports", permissions: ["reports.profit"] },
   { prefix: "/app/back-office/projects", permissions: ["projects.manage"] },
@@ -45,6 +45,7 @@ export function canAccessBackOfficePath(subject: AccessSubject, pathname: string
   if (path === "/app/back-office") return true;
   const rule = sorted.find((r) => path === r.prefix || path.startsWith(`${r.prefix}/`));
   if (!rule) return false;
+  if (rule.headOffice && (typeof subject === "string" || subject.isHeadOffice !== true)) return false;
   if (rule.permissions.length === 0) return true;
   return rule.permissions.some((permission) => hasPermission(subject, permission));
 }

@@ -5,7 +5,7 @@ import { formatMoney, toCents } from "../../lib/money";
 import { applyPayments } from "./totals";
 import { Modal } from "./Modal";
 
-export type PaymentLine = { method: "CASH" | "CARD" | "MOBILE_MONEY" | "CREDIT"; amount: number };
+export type PaymentLine = { method: "CASH" | "CARD" | "EFT" | "MOBILE_MONEY" | "CREDIT"; amount: number };
 type Customer = { id: string; name: string; creditLimit: number; creditBalance: number };
 
 export function PaymentModal({
@@ -75,7 +75,7 @@ export function PaymentModal({
           </div>
 
           <div className="mb-3 grid grid-cols-4 gap-2">
-            {(["CASH", "CARD", "MOBILE_MONEY", "CREDIT"] as const).map((m) => (
+            {(["CASH", "CARD", "EFT", "MOBILE_MONEY", "CREDIT"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => { setMethod(m); if (!split) setCashCents(total); }}
@@ -129,7 +129,7 @@ export function PaymentModal({
           {split && (
             <>
               <div className="mb-3 grid grid-cols-4 gap-2">
-                {(["CASH", "CARD", "MOBILE_MONEY", "CREDIT"] as const).map((m) => (
+                {(["CASH", "CARD", "EFT", "MOBILE_MONEY", "CREDIT"] as const).map((m) => (
                   <button
                     key={m}
                     onClick={() => setMethod(m)}

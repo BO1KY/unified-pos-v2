@@ -14,6 +14,7 @@ import {
 
 export type SessionUser = Pick<User, "id" | "name" | "role" | "businessId" | "branchId" | "salesCode"> & {
   accessRole?: { name: string; permissions: string[] } | null;
+  branch?: { isHeadOffice: boolean } | null;
 };
 
 export { REFRESH_COOKIE };
@@ -57,6 +58,7 @@ export async function issueSession(
     salesCode: user.salesCode ?? null,
     businessId: user.businessId,
     branchId: user.branchId,
+    isHeadOffice: user.branch?.isHeadOffice ?? false,
   });
   const refresh = await createRefreshToken(user.id);
   res.cookies.set(SESSION_COOKIE, access, accessCookieOptions());
@@ -68,7 +70,10 @@ export async function issueSession(
 export async function rotateRefreshToken(raw: string): Promise<SessionUser | null> {
   const row = await prisma.refreshToken.findUnique({
     where: { tokenHash: hashToken(raw) },
-    include: { user: { include: { accessRole: { select: { name: true, permissions: true } } } } },
+    include: { user: { include: {
+      accessRole: { select: { name: true, permissions: true } },
+      branch: { select: { isHeadOffice: true } },
+    } } },
   });
   if (!row || row.revokedAt || row.expiresAt < new Date() || !row.user.isActive) return null;
   const claimed = await prisma.refreshToken.updateMany({

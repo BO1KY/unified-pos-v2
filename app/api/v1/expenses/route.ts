@@ -2,6 +2,7 @@
 import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/http";
 import { can } from "../../../../lib/rbac";
 import { expenseCreateSchema } from "../../../../lib/schemas";
+import { resolveReadBranchScope } from "../../../../lib/branch-scope";
 
 // Expenses are stored against the day they were spent (UTC midnight). Filters use the same days.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,7 +20,8 @@ export const GET = route(async (req) => {
   const expenseDate: { gte?: Date; lte?: Date } = {};
   if (from) expenseDate.gte = new Date(`${from}T00:00:00.000Z`);
   if (to) expenseDate.lte = new Date(`${to}T23:59:59.999Z`);
-  const where = { branchId: session.branchId, ...(from || to ? { expenseDate } : {}) };
+  const scope = resolveReadBranchScope(session, p.get("branchId"));
+  const where = { ...(scope.branchId ? { branchId: scope.branchId } : {}), ...(from || to ? { expenseDate } : {}) };
 
   const [items, groups] = await Promise.all([
     prisma.expense.findMany({

@@ -1,6 +1,7 @@
 "use client";
 
 import { formatMoney } from "../../lib/money";
+import { fallbackLogoDataUrl } from "../../lib/logo";
 
 // A printable invoice or quote (A4 / letter). Printing uses the #print-area rule in globals.css.
 export type DocumentLine = {
@@ -34,7 +35,9 @@ export function DocumentView({ doc }: { doc: DocumentData }) {
   const money = (cents: number) => formatMoney(cents, doc.currency);
   const title = doc.kind === "INVOICE" ? "Invoice" : "Quote";
   return (
-    <div id="print-area" className="bg-white p-4 text-sm text-black">
+    <>
+      <style dangerouslySetInnerHTML={{ __html: `@page { size: A4; margin: 14mm; } #print-area { width: 210mm; min-height: 297mm; }` }} />
+      <div id="print-area" className="bg-white p-4 text-sm text-black">
       <div className="flex items-start justify-between gap-6">
         <div>
           {doc.business.logoUrl && <img src={doc.business.logoUrl} alt="" className="mb-2 max-h-16 max-w-[180px] object-contain" />}
@@ -115,6 +118,7 @@ export function DocumentView({ doc }: { doc: DocumentData }) {
         </div>
       )}
     </div>
+      </>
   );
 }
 

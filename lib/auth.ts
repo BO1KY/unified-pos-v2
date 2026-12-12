@@ -12,6 +12,7 @@ export type Session = {
   salesCode?: string | null;
   businessId: string;
   branchId: string;
+  isHeadOffice?: boolean;
 };
 
 export const SESSION_COOKIE = "pos_session"; // short-lived access JWT

@@ -4,6 +4,7 @@ import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, readJson, requireSession, route } from "../../../../../lib/http";
 import { userUpdateSchema } from "../../../../../lib/schemas";
 import { can } from "../../../../../lib/rbac";
+import { isHeadOffice } from "../../../../../lib/branch-scope";
 import { makePinVerifier } from "../../../../../lib/pin";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -22,14 +23,17 @@ const safeUser = {
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const session = await requireSession();
   if (!can.manageUsers(session)) throw new ApiError(403, "Forbidden");
+  const headOffice = isHeadOffice(session);
 
   const { id } = await params;
   const body = userUpdateSchema.parse(await readJson(req));
   const existing = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, businessId: true, role: true, isActive: true, accessRoleId: true },
+    select: { id: true, businessId: true, branchId: true, role: true, isActive: true, accessRoleId: true },
   });
   if (!existing || existing.businessId !== session.businessId) throw new ApiError(404, "User not found");
+  if (!headOffice && existing.branchId !== session.branchId) throw new ApiError(403, "User belongs to another branch");
+  if (!headOffice && body.branchId !== undefined && body.branchId !== session.branchId) throw new ApiError(403, "You can only assign users to your assigned branch");
 
   if (id === session.sub && !existing.isActive) throw new ApiError(409, "Cannot deactivate your own account");
 
@@ -52,6 +56,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
     targetRole = body.role;
   }
 
+  if (!headOffice && targetRole === "ADMIN") throw new ApiError(403, "Only Head Office can assign administrator access");
   if (id === session.sub && targetRole !== "ADMIN") throw new ApiError(409, "You cannot demote your own account");
 
   if (body.branchId) {

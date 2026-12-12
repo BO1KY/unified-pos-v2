@@ -24,14 +24,21 @@ import { BarcodeScanner, CameraScanButton, useCameraButton } from "../scanner/Ba
 import { invoiceToDocument, quoteToDocument, type InvoiceResponse, type QuoteResponse } from "../documents/mappers";
 
 type Shift = { id: string; openingFloat: number };
-type Me = { id: string; name: string; role: "ADMIN" | "MANAGER" | "CASHIER" };
+type Me = {
+  id: string;
+  name: string;
+  role: "ADMIN" | "MANAGER" | "CASHIER";
+  permissions?: string[];
+  branch?: { id: string; name: string; code: string } | null;
+};
 type Business = {
   name: string; currencySymbol: string; receiptHeader: string | null; receiptFooter: string | null;
   branches: { name: string }[]; logoUrl: string | null; brandFont: BrandFontKey; receiptFont: ReceiptFontKey;
-  receiptPaperWidth: number; receiptAutoPrint: boolean;
+  receiptPaperWidth: number; receiptAutoPrint: boolean; taxInclusive?: boolean;
 };
 type Customer = {
   id: string; name: string; creditLimit: number; creditBalance: number;
+  customerType: "CASH" | "BANK" | "EFT" | "DEALER";
   discountKind: "PERCENT" | "FIXED" | null; discountValue: number;
 };
 // A cart parked on the server (POST /api/v1/held-sales). Prices are read again when it is recalled.
@@ -246,8 +253,8 @@ export function PosTerminal() {
   );
   const lineTarget = lines.find((l) => l.productId === lineDiscountId);
   const totals = useMemo(
-    () => computeTotals(lines, { cartDiscount, cartDiscountPercent }, pricingCustomer),
-    [lines, cartDiscount, cartDiscountPercent, pricingCustomer],
+    () => computeTotals(lines, { cartDiscount, cartDiscountPercent }, pricingCustomer, business?.taxInclusive ?? true),
+    [lines, cartDiscount, cartDiscountPercent, pricingCustomer, business?.taxInclusive],
   );
 
   async function holdCart() {
@@ -415,6 +422,7 @@ export function PosTerminal() {
     const clientSaleUuid = crypto.randomUUID();
     const body = {
       clientSaleUuid,
+      branchId: me?.branch?.id,
       shiftId: shift.id,
       customerId: customerId || null,
       items: saleItems(lines, pricingCustomer, false),
@@ -435,7 +443,7 @@ export function PosTerminal() {
       paperWidth: (business.receiptPaperWidth === 58 ? 58 : 80) as 58 | 80,
       receiptHeader: business.receiptHeader,
       receiptFooter: business.receiptFooter,
-      branchName: business.branches?.[0]?.name,
+      branchName: me?.branch?.name ?? business.branches?.[0]?.name,
       cashierName: me?.name,
       currency: business.currencySymbol,
       items: totals.rows.map((r) => ({ name: r.line.name, quantity: r.line.quantity, unitPrice: r.line.unitPrice, lineTotal: r.total })),
@@ -602,9 +610,12 @@ export function PosTerminal() {
               className="min-w-0 flex-1 rounded-lg border border-line-strong px-2 py-1.5 disabled:bg-card-2"
             >
               <option value="">Cash customer</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{discountLabel(c, business?.currencySymbol)}</option>
-              ))}
+              {customers.map((c) => {
+                const typeLabel = c.customerType && c.customerType !== "CASH" ? ` (${c.customerType})` : "";
+                return (
+                  <option key={c.id} value={c.id}>{c.name}{typeLabel}{discountLabel(c, business?.currencySymbol)}</option>
+                );
+              })}
             </select>
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -717,7 +728,12 @@ export function PosTerminal() {
         />
       )}
       {modal === "close" && shift && (
-        <CloseShiftModal currency={business?.currencySymbol ?? "$"} onClose={() => setModal(null)} onClosed={() => { setShift(null); setModal(null); }} />
+        <CloseShiftModal
+          currency={business?.currencySymbol ?? "$"}
+          onClose={() => setModal(null)}
+          onClosed={() => { setShift(null); setModal(null); }}
+          canSeeVariance={me?.role === "ADMIN" || me?.role === "MANAGER" || Boolean(me?.permissions?.includes("sales.view_variance"))}
+        />
       )}
       {modal === "cash" && shift && (
         <CashMovementModal

@@ -28,8 +28,12 @@ export const POST = route(async (req) => {
   const body = transferCreateSchema.parse(await readJson(req));
 
   const transfer = await prisma.$transaction(async (tx) => {
-    const to = await tx.branch.findFirst({ where: { id: body.toBranchId, businessId: session.businessId }, select: { id: true, code: true } });
+    const [to, from] = await Promise.all([
+      tx.branch.findFirst({ where: { id: body.toBranchId, businessId: session.businessId }, select: { id: true, code: true, isActive: true } }),
+      tx.branch.findFirst({ where: { id: session.branchId, businessId: session.businessId }, select: { id: true, isActive: true } }),
+    ]);
     if (!to) throw new ApiError(422, "Destination branch not found");
+    if (!from?.isActive || !to.isActive) throw new ApiError(422, "Inactive branches cannot transfer stock");
     if (to.id === session.branchId) throw new ApiError(422, "Choose a different branch to send stock to");
 
     const products = await tx.product.findMany({

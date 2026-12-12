@@ -15,7 +15,7 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
         createdAt: { gte: range.from, lte: range.to },
         status: { in: ["COMPLETED", "REFUNDED"] },
       },
-      include: { items: true, payments: true, cashier: { select: { name: true } } },
+      include: { items: true, payments: true, cashier: { select: { name: true } }, branch: { select: { code: true, name: true } } },
     }),
     prisma.product.findMany({
       where: { businessId },
@@ -32,6 +32,7 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
   const byCategory = new Map<string, { name: string; quantity: number; revenue: number; cost: number }>();
   const byTaxRate = new Map<number, { rate: number; taxableRevenue: number; tax: number }>();
   const byCashier = new Map<string, { name: string; transactions: number; takings: number }>();
+  const byBranch = new Map<string, { branchId: string; name: string; code: string; transactions: number; revenue: number; tax: number; cost: number; takings: number; discounts: number; refunds: number }>();
   const byMethod = new Map<string, number>();
 
   for (const s of sales) {
@@ -42,6 +43,21 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
     d.transactions += 1;
     const cashier = byCashier.get(s.cashierId) ?? { name: s.cashier.name, transactions: 0, takings: 0 };
     cashier.transactions += 1;
+    const branchRow = byBranch.get(s.branchId) ?? {
+      branchId: s.branchId,
+      name: s.branch.name,
+      code: s.branch.code,
+      transactions: 0,
+      revenue: 0,
+      tax: 0,
+      cost: 0,
+      takings: 0,
+      discounts: 0,
+      refunds: 0,
+    };
+    branchRow.transactions += 1;
+    branchRow.discounts += s.discountTotal;
+    branchRow.refunds += s.refundedTotal;
 
     for (const item of s.items) {
       const liveQty = item.quantity - item.refundedQty;
@@ -60,6 +76,10 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
       d.tax += liveTax;
       d.cost += cost;
       cashier.takings += liveNet + liveTax;
+      branchRow.revenue += liveNet;
+      branchRow.tax += liveTax;
+      branchRow.cost += cost;
+      branchRow.takings += liveNet + liveTax;
 
       const p = byProduct.get(item.productId) ?? { name: item.productName, quantity: 0, revenue: 0, cost: 0 };
       p.quantity += liveQty; p.revenue += liveNet; p.cost += cost;
@@ -77,6 +97,7 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
     for (const pay of s.payments) byMethod.set(pay.method, (byMethod.get(pay.method) ?? 0) + pay.amountApplied);
     byDay.set(day, d);
     byCashier.set(s.cashierId, cashier);
+    byBranch.set(s.branchId, branchRow);
   }
 
   const withProfit = <T extends { revenue: number; cost: number }>(row: T) => ({
@@ -103,6 +124,7 @@ export async function buildSalesReport(businessId: string, range: ReportRange) {
     byDay: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).map(withProfit),
     products: [...byProduct.entries()].map(([id, r]) => ({ productId: id, ...withProfit(r) })).sort((a, b) => b.revenue - a.revenue),
     categories: [...byCategory.values()].map(withProfit).sort((a, b) => b.revenue - a.revenue),
+    byBranch: [...byBranch.values()].map(withProfit).sort((a, b) => b.takings - a.takings),
     taxByRate: [...byTaxRate.values()].sort((a, b) => a.rate - b.rate),
     paymentMethods: [...byMethod.entries()].map(([method, amount]) => ({ method, amount })),
     cashiers: [...byCashier.values()].sort((a, b) => b.takings - a.takings),

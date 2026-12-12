@@ -19,8 +19,14 @@ type Report = {
   taxByRate: { rate: number; taxableRevenue: number; tax: number }[];
   paymentMethods: { method: string; amount: number }[];
   cashiers: { name: string; transactions: number; takings: number }[];
+  byBranch: {
+    branchId: string; name: string; code: string; transactions: number; revenue: number; tax: number; cost: number;
+    takings: number; discounts: number; refunds: number; profit: number; marginPct: number;
+  }[];
 };
 type Business = { name: string; currencySymbol: string };
+type Me = { isHeadOffice?: boolean };
+type Branch = { id: string; name: string; code: string; isActive: boolean };
 type Tx = {
   receiptNumber: string; createdAt: string; branch: string; cashier: string; customer: string; items: number;
   subtotal: number; tax: number; discount: number; total: number; refunded: number; paymentMethod: string; status: string;
@@ -66,21 +72,41 @@ export function ReportsPanel() {
   const [to, setTo] = useState(() => ymd(new Date()));
   const [report, setReport] = useState<Report | null>(null);
   const [business, setBusiness] = useState<Business | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchFilter, setBranchFilter] = useState("all");
   const { error, message, run } = useAction();
   const cur = business?.currencySymbol ?? "$";
   const fmt = (cents: number) => money(cents, cur);
 
+  function paramsFor(f: string, t: string) {
+    const params = rangeParams(f, t);
+    params.set("branchId", branchFilter);
+    return params;
+  }
+
   async function runFor(f: string, t: string) {
-    const data = await run(() => api<Report>(`/api/v1/reports/summary?${rangeParams(f, t)}`));
+    const data = await run(() => api<Report>(`/api/v1/reports/summary?${paramsFor(f, t)}`));
     if (data) setReport(data);
   }
 
   useEffect(() => {
-    run(async () => setBusiness(await api<Business>("/api/v1/business")));
+    run(async () => {
+      const [b, who] = await Promise.all([api<Business>("/api/v1/business"), api<Me>("/api/v1/auth/me")]);
+      setBusiness(b);
+      setMe(who);
+      if (who.isHeadOffice) setBranches(await api<Branch[]>("/api/v1/branches"));
+    });
     runFor(from, to);
     // Run once on mount with today's range; later runs come from the presets or the Run button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (me) runFor(from, to);
+    // Re-run when the explicit branch scope changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchFilter]);
 
   function choose(p: Preset) {
     setPreset(p);
@@ -93,7 +119,7 @@ export function ReportsPanel() {
 
   async function exportTransactions() {
     await run(async () => {
-      const rows = await api<Tx[]>(`/api/v1/reports/transactions?${rangeParams(from, to)}`);
+      const rows = await api<Tx[]>(`/api/v1/reports/transactions?${paramsFor(from, to)}`);
       downloadFile(
         `transactions-${from}-to-${to}.csv`,
         toCsv(
@@ -147,6 +173,11 @@ export function ReportsPanel() {
     doc.text(`Refunds ${fmt(t.refunds)}   Discounts ${fmt(t.discounts)}   Cost ${fmt(t.cost)}   Gross profit ${fmt(t.grossProfit)} (${t.marginPct}%)`, 14, 29);
 
     const tables: { title: string; head: string[]; body: (string | number)[][] }[] = [
+      {
+        title: "Branch comparison",
+        head: ["Branch", "Sales", "Revenue", "Tax", "Cost", "Profit", "Discounts", "Refunds"],
+        body: (report.byBranch ?? []).map((b) => [`${b.name} · ${b.code}`, b.transactions, fmt(b.revenue), fmt(b.tax), fmt(b.cost), fmt(b.profit), fmt(b.discounts), fmt(b.refunds)]),
+      },
       {
         title: "By day",
         head: ["Date", "Sales", "Revenue", "Tax", "Cost", "Profit", "Margin %"],
@@ -207,6 +238,15 @@ export function ReportsPanel() {
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-3">
+          {me?.isHeadOffice && (
+            <label className="text-sm">
+              Branch
+              <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)} className={`${input} mt-1`}>
+                <option value="all">All branches (consolidated)</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.code}</option>)}
+              </select>
+            </label>
+          )}
           <label className="text-sm">
             From
             <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPreset("custom"); }} className={`${input} mt-1`} />
@@ -242,6 +282,27 @@ export function ReportsPanel() {
             Revenue is net of tax and after refunds: refunded units come out of revenue, tax and cost in proportion.
             Gross profit is revenue minus the cost price recorded at the time of each sale. Payments are shown before refunds.
           </p>
+
+          {me?.isHeadOffice && (
+            <Card title={branchFilter === "all" ? "Branch comparison and drill-down" : "Branch breakdown"}>
+              <div className="overflow-x-auto">
+                <Table
+                  head={["Branch", "Sales", "Revenue", "Tax", "Cost", "Profit", "Discounts", "Refunds", ""]}
+                  rows={(report.byBranch ?? []).map((b) => [
+                    `${b.name} · ${b.code}`,
+                    b.transactions,
+                    fmt(b.revenue),
+                    fmt(b.tax),
+                    fmt(b.cost),
+                    fmt(b.profit),
+                    fmt(b.discounts),
+                    fmt(b.refunds),
+                    branchFilter === b.branchId ? "Showing" : <button key="drill" className={btnGhost} onClick={() => setBranchFilter(b.branchId)}>Open branch</button>,
+                  ])}
+                />
+              </div>
+            </Card>
+          )}
 
           <div className="grid gap-6 xl:grid-cols-2">
             <Card title="By day">

@@ -75,7 +75,7 @@ const ROLES: Role[] = ["ADMIN", "MANAGER", "CASHIER"];
 
 for (const module of NAV_MODULES) {
   for (const section of module.sections) {
-    check(canAccessBackOfficePath("ADMIN", section.href), `Admin cannot open ${section.href}`);
+    check(canAccessBackOfficePath({ role: "ADMIN", isHeadOffice: true }, section.href), `Admin cannot open ${section.href}`);
   }
 }
 

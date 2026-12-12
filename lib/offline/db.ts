@@ -15,8 +15,9 @@ export type QueuedSale = {
   clientSaleUuid: string;
   offlineCreatedAt: string;
   payload: {
-    clientSaleUuid: string;
-    shiftId: string | null;
+      clientSaleUuid: string;
+      branchId?: string;
+      shiftId: string | null;
     customerId: string | null;
     items: { productId: string; quantity: number; unitPrice: number; discount: number }[];
     payments: { method: string; amount: number }[];

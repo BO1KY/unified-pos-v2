@@ -15,12 +15,15 @@ import { visibleModules } from "./nav";
 
 type Role = "ADMIN" | "MANAGER" | "CASHIER";
 type User = { id: string; name: string; email: string; role: Role; roleName?: string; salesCode?: string | null; isActive: boolean; branchId: string; hasPin: boolean; accessRole?: { id: string; name: string; baseRole: Role; permissions: string[] } | null };
-type Branch = { id: string; name: string; code: string; address: string | null; phone: string | null };
+type Branch = {
+  id: string; name: string; code: string; address: string | null; phone: string | null; email?: string | null;
+  contactName?: string | null; managerName?: string | null; isActive?: boolean; isHeadOffice?: boolean; templateId?: string | null;
+};
 type RoleDefinition = { id: string; name: string; description: string | null; baseRole: Role; permissions: string[]; _count?: { users: number } };
 type Business = {
   id: string; name: string; taxId: string | null; currencySymbol: string; receiptHeader: string | null;
   receiptFooter: string | null; tagline: string | null; about: string | null; phone: string | null; email: string | null;
-  address: string | null; timezone: string; logoUrl: string | null; defaultTaxRate: string | number; branches: Branch[];
+  address: string | null; timezone: string; logoUrl: string | null; defaultTaxRate: string | number; taxInclusive: boolean; branches: Branch[];
   brandFont: BrandFontKey; brandColor: string; receiptFont: ReceiptFontKey; receiptPaperWidth: number; receiptAutoPrint: boolean;
   allowNegativeStock: boolean; allowOfflinePinSwitch: boolean;
 };
@@ -46,7 +49,7 @@ const alert = (text: string, kind: "error" | "ok") => (
 // sidebar. It also explains the split between day-to-day Staff pages and business-wide Settings.
 export function SettingsLanding() {
   const { me } = useBackOffice();
-  const modules = visibleModules(me.role);
+  const modules = visibleModules(me);
   const settings = modules.find((m) => m.key === "settings");
   const staff = modules.find((m) => m.key === "staff");
   const peopleLinks = (staff?.sections ?? []).filter((s) => ["directory", "roles", "accounts"].includes(s.key));
@@ -85,7 +88,8 @@ export function SettingsLanding() {
 }
 
 export function BusinessProfileSettings({ role }: { role: Role }) {
-  const isAdmin = role === "ADMIN";
+  const { me } = useBackOffice();
+  const isAdmin = role === "ADMIN" && me.isHeadOffice === true;
   const [biz, setBiz] = useState<Business | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [brandFont, setBrandFont] = useState<BrandFontKey>("system");
@@ -145,6 +149,7 @@ export function BusinessProfileSettings({ role }: { role: Role }) {
           currencySymbol: currency.trim() || "$",
           timezone: String(f.get("timezone") ?? "").trim() || "UTC",
           defaultTaxRate: Number(f.get("defaultTaxRate") ?? 0),
+          taxInclusive: f.get("taxInclusive") === "on",
           logoUrl,
           brandFont,
           brandColor,
@@ -188,6 +193,13 @@ export function BusinessProfileSettings({ role }: { role: Role }) {
             <label>
               Default tax rate (%)
               <input name="defaultTaxRate" type="number" step="0.01" min={0} max={100} defaultValue={Number(biz.defaultTaxRate)} className={`${input} mt-1`} disabled={!isAdmin} />
+            </label>
+            <label className="flex items-start gap-2">
+              <input name="taxInclusive" type="checkbox" className="mt-1" defaultChecked={biz.taxInclusive} disabled={!isAdmin} />
+              <span>
+                Tax inclusive pricing
+                <span className="block text-xs text-muted">Product prices include tax by default. Uncheck to make prices tax-exclusive.</span>
+              </span>
             </label>
             <label>
               Time zone (reports and day totals)
@@ -263,18 +275,31 @@ export function BusinessProfileSettings({ role }: { role: Role }) {
 }
 
 export function BranchesSettings({ role }: { role: Role }) {
-  const isAdmin = role === "ADMIN";
+  const { me } = useBackOffice();
+  const isAdmin = role === "ADMIN" && me.isHeadOffice === true;
   const [biz, setBiz] = useState<Business | null>(null);
+  const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
   const { error, message, run } = useAction();
 
   async function load() {
     setBiz(await api<Business>("/api/v1/business"));
+    if (isAdmin) {
+      const rows = await api<{ id: string; name: string }[]>("/api/v1/branch-templates").catch(() => []);
+      setTemplates(rows);
+    }
   }
 
   useEffect(() => {
     run(load);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function setBranchActive(branch: Branch, isActive: boolean) {
+    await run(async () => {
+      await api(`/api/v1/branches/${branch.id}`, { method: "PATCH", body: { isActive, reason: isActive ? "Reactivated" : "Deactivated" } });
+      await load();
+    }, isActive ? "Branch activated" : "Branch deactivated");
+  }
 
   async function createBranch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -287,6 +312,10 @@ export function BranchesSettings({ role }: { role: Role }) {
           name: String(f.get("name") ?? "").trim(),
           address: str(f.get("address")),
           phone: str(f.get("phone")),
+          email: str(f.get("email")),
+          contactName: str(f.get("contactName")),
+          managerName: str(f.get("managerName")),
+          templateId: str(f.get("templateId")),
         },
       });
       await load();
@@ -296,7 +325,7 @@ export function BranchesSettings({ role }: { role: Role }) {
   }
 
   if (!biz) {
-    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading branchesâ€¦</p>;
+    return error ? alert(error, "error") : <p className="text-sm text-muted">Loading branches…</p>;
   }
 
   return (
@@ -308,8 +337,20 @@ export function BranchesSettings({ role }: { role: Role }) {
         <div className={isAdmin ? "xl:col-span-2" : ""}>
           <Card title="Branches">
             <Table
-              head={["Name", "Code", "Address", "Phone"]}
-              rows={biz.branches.map((b) => [b.name, b.code, b.address ?? "â€”", b.phone ?? "â€”"])}
+              head={["Name", "Code", "Address", "Phone", "Scope", "Status", ""]}
+              rows={biz.branches.map((b) => [
+                b.name,
+                b.code,
+                b.address ?? "—",
+                b.phone ?? "—",
+                b.isHeadOffice ? "Head Office" : "Branch",
+                b.isActive === false ? "Inactive" : "Active",
+                isAdmin && !b.isHeadOffice ? (
+                  <button key="toggle" type="button" className={btnGhost} onClick={() => setBranchActive(b, b.isActive === false)}>
+                    {b.isActive === false ? "Activate" : "Deactivate"}
+                  </button>
+                ) : "",
+              ])}
             />
             <p className="mt-3 text-xs text-muted">
               Each staff member sells from their own branch. Admins and managers can see every branch or one branch on the
@@ -324,6 +365,13 @@ export function BranchesSettings({ role }: { role: Role }) {
               <input name="code" required placeholder="Short code, e.g. HARBOUR" maxLength={12} className={input} aria-label="Branch code" />
               <input name="address" placeholder="Address (optional)" className={input} aria-label="Branch address" />
               <input name="phone" placeholder="Phone (optional)" className={input} aria-label="Branch phone" />
+              <input name="email" type="email" placeholder="Branch email (optional)" className={input} aria-label="Branch email" />
+              <input name="contactName" placeholder="Contact person (optional)" className={input} aria-label="Branch contact name" />
+              <input name="managerName" placeholder="Branch manager or administrator (optional)" className={input} aria-label="Branch manager" />
+              <select name="templateId" defaultValue="" className={input} aria-label="Branch template">
+                <option value="">No template</option>
+                {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
               <button className={btn}>Add branch</button>
             </form>
           </Card>

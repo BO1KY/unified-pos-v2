@@ -3,6 +3,7 @@ import { ApiError, ok, readJson, requireSession, route } from "../../../../../..
 import { receiptEmailSchema } from "../../../../../../lib/schemas";
 import { mailConfigured, MailError, sendMail } from "../../../../../../lib/mail";
 import { buildReceiptEmail } from "../../../../../../lib/receipt-email";
+import { isHeadOffice } from "../../../../../../lib/branch-scope";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -14,16 +15,20 @@ export const POST = route<Ctx>(async (req, { params }) => {
   if (!mailConfigured()) throw new ApiError(422, "Email is not set up yet. Ask the admin to add the SMTP settings.");
 
   const sale = await prisma.sale.findFirst({
-    where: { id, branchId: session.branchId },
+    where: {
+      id,
+      branch: { businessId: session.businessId },
+      ...(isHeadOffice(session) ? {} : { branchId: session.branchId }),
+    },
     include: {
-      branch: { select: { name: true } },
+      branch: { select: { name: true, businessId: true } },
       items: { select: { productName: true, quantity: true, lineTotal: true } },
       payments: { select: { method: true, amountApplied: true } },
     },
   });
   if (!sale) throw new ApiError(404, "Sale not found");
 
-  const business = await prisma.business.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
+  const business = await prisma.business.findUniqueOrThrow({ where: { id: sale.branch.businessId } });
   try {
     await sendMail({ to: body.to, ...buildReceiptEmail(business, sale) });
   } catch (err) {

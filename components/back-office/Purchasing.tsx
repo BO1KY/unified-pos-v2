@@ -7,7 +7,7 @@ import { Card, Table, btn, btnGhost, input, toCentsInput, useAction, ymd } from 
 type Run = ReturnType<typeof useAction>["run"];
 type Supplier = { id: string; name: string };
 type Product = { id: string; name: string; sku: string; trackInventory?: boolean };
-type Branch = { id: string; code: string; name: string };
+type Branch = { id: string; code: string; name: string; isActive?: boolean };
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Draft",
@@ -513,11 +513,11 @@ function Stocktakes() {
 
 /* ---------- Transfers ---------- */
 
-type TransferLine = { id: string; productId: string; quantity: number; product: { name: string; sku: string } };
+type TransferLine = { id: string; productId: string; quantity: number; quantityReceived?: number; product: { name: string; sku: string } };
 type Transfer = {
   id: string;
   number: string;
-  status: "SENT" | "RECEIVED" | "CANCELLED";
+  status: "SENT" | "PARTIAL" | "RECEIVED" | "CANCELLED";
   sentAt: string;
   receivedAt: string | null;
   fromBranch: Branch;
@@ -545,21 +545,37 @@ function Transfers({ branchId }: { branchId: string }) {
     });
   }, []);
 
-  async function change(path: string, okText: string) {
-    await run(() => api(path, { body: {} }), okText);
+  async function change(path: string, okText: string, body: Record<string, unknown> = {}) {
+    await run(() => api(path, { body }), okText);
     await reload().catch(() => {});
+  }
+
+  async function receive(t: Transfer) {
+    const lines = [];
+    for (const line of t.lines) {
+      const outstanding = line.quantity - (line.quantityReceived ?? 0);
+      if (outstanding <= 0) continue;
+      const raw = window.prompt(`${line.product.name}: received quantity (${outstanding} still in transit)`, String(outstanding));
+      if (raw === null) return;
+      const quantity = Number(raw);
+      if (!Number.isInteger(quantity) || quantity <= 0 || quantity > outstanding) return;
+      const discrepancyReason = quantity < outstanding ? window.prompt("Why is this quantity short? The rest remains in transit.") : null;
+      lines.push({ lineId: line.id, quantity, discrepancyReason });
+    }
+    await change(`/api/v1/transfers/${t.id}/receive`, "Receipt recorded", { lines });
   }
 
   function actionsFor(t: Transfer) {
     const cells: React.ReactNode[] = [];
-    if (t.status === "SENT" && t.toBranch.id === branchId) {
+    if ((t.status === "SENT" || t.status === "PARTIAL") && t.toBranch.id === branchId) {
       cells.push(
-        <button key="receive" onClick={() => change(`/api/v1/transfers/${t.id}/receive`, "Transfer received into this branch")} className={`${link} mr-3`}>
-          Receive
-        </button>,
+        <span key="receive" className="mr-3 inline-flex gap-2">
+          <button onClick={() => change(`/api/v1/transfers/${t.id}/receive`, "Transfer received into this branch")} className={link}>Receive all</button>
+          <button onClick={() => receive(t)} className={link}>Partial receipt</button>
+        </span>,
       );
     }
-    if (t.status === "SENT" && t.fromBranch.id === branchId) {
+    if ((t.status === "SENT" || t.status === "PARTIAL") && t.fromBranch.id === branchId) {
       cells.push(
         <button
           key="cancel"
@@ -581,7 +597,7 @@ function Transfers({ branchId }: { branchId: string }) {
     t.number,
     `${t.fromBranch.name} → ${t.toBranch.name}`,
     STATUS_LABEL[t.status],
-    t.lines.map((l) => `${l.product.name} × ${l.quantity}`).join(", "),
+    t.lines.map((l) => `${l.product.name} ${l.quantityReceived ?? 0}/${l.quantity}`).join(", "),
     when(t.sentAt),
     <div key="actions">{actionsFor(t)}</div>,
   ]);
@@ -591,7 +607,7 @@ function Transfers({ branchId }: { branchId: string }) {
       <Feedback error={error} message={message} />
       {mode === "new" ? (
         <NewTransferForm
-          branches={branches.filter((b) => b.id !== branchId)}
+          branches={branches.filter((b) => b.id !== branchId && b.isActive !== false)}
           products={products}
           run={run}
           onDone={async () => {

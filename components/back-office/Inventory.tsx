@@ -10,7 +10,7 @@ import { ScanInput } from "../scanner/BarcodeScanner";
 
 type Product = {
   id: string; sku: string; barcode: string | null; name: string; description: string | null; sellingPrice: number; costPrice?: number;
-  taxRate: number; stock: number | null; isActive: boolean; isPublicOnWebsite: boolean; trackInventory: boolean; categoryId: string | null;
+  taxRate: number; stock: number | null; isActive: boolean; isPublicOnWebsite: boolean; trackInventory: boolean; blocked: boolean; categoryId: string | null;
   lowStockThreshold: number; imageUrl: string | null;
 };
 type Category = { id: string; name: string };
@@ -59,7 +59,10 @@ export function Inventory({ role, view = "products" }: { role: Role; view?: View
         sku: f.get("sku"), name: f.get("name"), barcode: (f.get("barcode") as string) || null,
         sellingPrice: toCentsInput(String(f.get("price"))), costPrice: toCentsInput(String(f.get("cost") || 0)),
         taxRate: Number(f.get("tax") || 0), categoryId: (f.get("category") as string) || null,
-        isPublicOnWebsite: f.get("public") === "on", trackInventory: true, lowStockThreshold: Number(f.get("threshold") || 5),
+        isPublicOnWebsite: f.get("public") === "on",
+        trackInventory: f.get("unlimitedInventory") !== "on",
+        blocked: f.get("blocked") === "on",
+        lowStockThreshold: Number(f.get("threshold") || 5),
       },
     }), "Product created");
     if (ok !== undefined) { e.currentTarget.reset(); run(load); }
@@ -75,6 +78,7 @@ export function Inventory({ role, view = "products" }: { role: Role; view?: View
       sellingPrice: toCentsInput(String(f.get("price"))), taxRate: Number(f.get("tax") || 0),
       categoryId: (f.get("category") as string) || null, lowStockThreshold: Number(f.get("threshold") || 0),
       isPublicOnWebsite: f.get("public") === "on", isActive: f.get("active") === "on",
+      trackInventory: f.get("unlimitedInventory") !== "on", blocked: f.get("blocked") === "on",
       imageUrl: (f.get("imageUrl") as string) || null,
     };
     if (canCost) body.costPrice = toCentsInput(String(f.get("cost") || 0));
@@ -161,11 +165,10 @@ export function Inventory({ role, view = "products" }: { role: Role; view?: View
               <select name="productId" required className={input} aria-label="Product">
                 {products.map((p) => <option key={p.id} value={p.id}>{p.name} (on hand {p.stock ?? 0})</option>)}
               </select>
-              <select name="movementType" className={input} defaultValue="PURCHASE_RECEIPT" aria-label="Movement type">
-                <option value="PURCHASE_RECEIPT">Receive from supplier</option>
-                <option value="ADJUSTMENT">Stock count adjustment (+/−)</option>
-                <option value="DAMAGE">Damage / write-off</option>
-              </select>
+                <select name="movementType" className={input} defaultValue="ADJUSTMENT" aria-label="Movement type">
+                  <option value="ADJUSTMENT">Stock count adjustment (+/-)</option>
+                  <option value="DAMAGE">Damage / write-off</option>
+                </select>
               <div className="grid grid-cols-2 gap-3">
                 <input name="quantity" required inputMode="numeric" placeholder="Quantity (+/−)" className={input} aria-label="Quantity" />
                 <input name="unitCost" inputMode="decimal" placeholder="Unit cost (receiving)" className={input} aria-label="Unit cost" />
@@ -278,6 +281,8 @@ export function Inventory({ role, view = "products" }: { role: Role; view?: View
                   {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
                 <label className="flex items-center gap-2"><input type="checkbox" name="public" /> On website</label>
+                <label className="flex items-center gap-2"><input type="checkbox" name="unlimitedInventory" /> Unlimited inventory / service</label>
+                <label className="flex items-center gap-2"><input type="checkbox" name="blocked" /> Block inventory</label>
                 <button className={`${btn} col-span-2`}>Add product</button>
               </form>
             </Card>
@@ -321,6 +326,8 @@ export function Inventory({ role, view = "products" }: { role: Role; view?: View
             </label>
             <label>Image URL<input name="imageUrl" type="url" defaultValue={editing.imageUrl ?? ""} className={`${input} mt-1`} /></label>
             <label className="flex items-center gap-2"><input type="checkbox" name="public" defaultChecked={editing.isPublicOnWebsite} /> Show on website</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="unlimitedInventory" defaultChecked={!editing.trackInventory} /> Unlimited inventory / service (no stock tracking)</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="blocked" defaultChecked={editing.blocked} /> Block inventory (cannot sell)</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={editing.isActive} /> Active (uncheck to archive)</label>
             <button className={`${btn} md:col-span-2`}>Save product</button>
           </form>

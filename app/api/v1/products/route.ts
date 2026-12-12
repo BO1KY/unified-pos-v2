@@ -3,6 +3,7 @@ import { ApiError, ok, readJson, requireSession, route } from "../../../../lib/h
 import { productCreateSchema } from "../../../../lib/schemas";
 import { productDto } from "../../../../lib/dto";
 import { can } from "../../../../lib/rbac";
+import { resolveReadBranchScope } from "../../../../lib/branch-scope";
 
 export const GET = route(async (req) => {
   const session = await requireSession();
@@ -10,6 +11,7 @@ export const GET = route(async (req) => {
   const q = url.searchParams.get("q")?.trim();
   const barcode = url.searchParams.get("barcode")?.trim();
   const includeInactive = url.searchParams.get("active") === "all";
+  const scope = resolveReadBranchScope(session, url.searchParams.get("branchId"));
 
   const products = await prisma.product.findMany({
     where: {
@@ -22,7 +24,7 @@ export const GET = route(async (req) => {
     },
     orderBy: { name: "asc" },
     take: 2000,
-    include: { stock: { where: { branchId: session.branchId } } },
+    include: { stock: { where: scope.branchId ? { branchId: scope.branchId } : {} } },
   });
   return ok(products.map((p) => productDto(p, session.role, p.stock[0]?.quantity ?? 0)));
 });

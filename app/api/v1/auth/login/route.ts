@@ -16,7 +16,10 @@ export const POST = route(async (req) => {
 
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
-    include: { accessRole: { select: { name: true, permissions: true } } },
+    include: {
+      accessRole: { select: { name: true, permissions: true } },
+      branch: { select: { isHeadOffice: true } },
+    },
   });
   // Same message for unknown email and wrong password, to avoid account enumeration.
   const valid = user && user.isActive && (await bcrypt.compare(password, user.passwordHash));

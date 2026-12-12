@@ -1,6 +1,7 @@
 ﻿import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
 import { can } from "../../../../../lib/rbac";
+import { isHeadOffice } from "../../../../../lib/branch-scope";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -9,7 +10,11 @@ export const DELETE = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
   if (!can.manageBusiness(session)) throw new ApiError(403, "Forbidden");
   const { id } = await params;
-  const done = await prisma.expense.deleteMany({ where: { id, branchId: session.branchId } });
-  if (done.count !== 1) throw new ApiError(404, "Expense not found");
+  const existing = await prisma.expense.findFirst({
+    where: { id, branch: { businessId: session.businessId }, ...(isHeadOffice(session) ? {} : { branchId: session.branchId }) },
+    select: { id: true },
+  });
+  if (!existing) throw new ApiError(404, "Expense not found");
+  await prisma.expense.delete({ where: { id } });
   return ok({ deleted: true });
 });

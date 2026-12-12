@@ -1,5 +1,6 @@
 import { prisma } from "../../../../../lib/db";
 import { ApiError, ok, requireSession, route } from "../../../../../lib/http";
+import { isHeadOffice } from "../../../../../lib/branch-scope";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -7,7 +8,11 @@ export const GET = route<Ctx>(async (_req, { params }) => {
   const session = await requireSession();
   const { id } = await params;
   const sale = await prisma.sale.findFirst({
-    where: { id, branchId: session.branchId },
+    where: {
+      id,
+      branch: { businessId: session.businessId },
+      ...(isHeadOffice(session) ? {} : { branchId: session.branchId }),
+    },
     include: {
       items: true,
       payments: true,
